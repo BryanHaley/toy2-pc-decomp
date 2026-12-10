@@ -78,6 +78,14 @@ namespace Toy2
 		BOOL UpdateRocketBoots(Toy2::BuzzActor* buzzActor, Toy2::Buzz::MovementParams* movement);
 		int32_t SweepSegmentVsActors(Transform* startPos, Transform* displacement, int32_t damageMode);
 
+#ifdef APPLY_FIXES
+		// Not in the original game: mouse orbit camera, see ModernMode
+		const int32_t MODERN_CAMERA_DEFAULT_PITCH = 160;
+
+		BOOL IsModernCameraEnabled();
+		void ModernMode(Toy2::Camera::GameplayCameraState* state);
+#endif
+
 		STATIC_ASSERT(sizeof(GameplayCameraState) == 0x34);
 		STATIC_ASSERT(sizeof(ScriptedCameraState) == 0x28);
 	}

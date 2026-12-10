@@ -3,8 +3,20 @@
 #include "Common.h"
 #include "InputTypes.h"
 
+#ifdef APPLY_FIXES
+	// Saves live in a "save" folder next to toy2.exe
+	#define TOY2_SAVE_FILE_FORMAT "save\Toy2%02d.sav"
+#else
+	#define TOY2_SAVE_FILE_FORMAT "Toy2%02d.sav"
+#endif
+
 namespace SaveManager
 {
+#ifdef APPLY_FIXES
+	// Stored in Save99Data::unused1 to tell modern default controls apart from saves made with the original ones
+	const int32_t CONTROLS_VERSION_MODERN = 0x4D4F4431; // "MOD1"
+#endif
+
 	enum SaveCameraType
 	{
 		CAMERA_PASSIVE = 0x80,
@@ -60,6 +72,11 @@ namespace SaveManager
 	int32_t GetInputCodeByControlId(GameControlId controlId);
 	int32_t GetControlSettingId(ToyInputCodes inputCode);
 	void SetLightShadowEffects(uint32_t on);
+
+#ifdef APPLY_FIXES
+	void AddFixedBindings();
+	void MigrateControls();
+#endif
 	void TransferProgressData(SaveManager::Save0Data* saveData);
 
 	extern Save0Data g_save0Data;

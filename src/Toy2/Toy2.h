@@ -8,6 +8,9 @@
 
 namespace Toy2
 {
+#ifdef APPLY_FIXES
+#endif
+
 	struct ToyCfg
 	{
 		uint32_t flags;
@@ -47,6 +50,9 @@ namespace Toy2
 		MENU_VOLUME_CONTROL = 2,
 		MENU_AREYOUSURE = 3,
 		MENU_SHORTENEDPAUSE = 4,
+#ifdef APPLY_FIXES
+		MENU_MODERN = 5, // Not in the original game: modernization settings
+#endif
 	};
 
 	struct TickAccumulators

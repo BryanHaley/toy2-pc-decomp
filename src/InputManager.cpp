@@ -4,6 +4,11 @@
 #include "Nu3D/Nu3D.h"
 
 #include <DINPUT.H>
+#include <string.h>
+
+#ifdef APPLY_FIXES
+#include "Modern/ModernSettings.h"
+#endif
 
 namespace InputManager
 {
@@ -118,6 +123,28 @@ namespace InputManager
 	// GLOBAL: TOY2 0x00529D40
 	int32_t g_joystickDirectionFlags;
 
+#ifdef APPLY_FIXES
+	// Not in the original game: the mouse, for the modern bindings, camera and aim. Motion comes from Raw Input
+	// (WM_INPUT, no pointer acceleration) or, with raw input off, from the Windows cursor (pointer speed and
+	// "enhance pointer precision" apply). Buttons and the wheel come from Windows either way.
+	int32_t g_rawAccumX;
+	int32_t g_rawAccumY;
+	int32_t g_wheelAccum;
+	int32_t g_mouseCaptured;
+	int32_t g_rawInputRegistered;
+	int32_t g_mouseDeltaX;
+	int32_t g_mouseDeltaY;
+	int32_t g_mouseWheelDelta;
+	uint8_t g_mouseButtonsDown[4];
+	uint8_t g_mouseMiddleClicked;
+
+	// Set by the menu loops: Enter (and keypad Enter) then also presses jump, which is how the menus select
+	int32_t g_enterSelects = 1;
+
+	// Set around screens that run through the gameplay loop but are menus (the level selector)
+	int32_t g_enterSelectsInGame;
+#endif
+
 	// GLOBAL: TOY2 0x00503860
 	int16_t g_camMasks[24] = {
 		(int16_t)INPUT_FIRE, INPUT_JUMP,		  INPUT_SPIN, INPUT_JUMP,	(int16_t)INPUT_FIRE, INPUT_CANCEL, INPUT_JUMP,	 INPUT_SPIN,
@@ -168,6 +195,9 @@ namespace InputManager
 		{ "joy 26", 1048 },    { "joy 27", 1049 },    { "joy 28", 1050 },    { "joy 29", 1051 },
 		{ "pov up", 1052 },    { "pov right", 1053 }, { "pov down", 1054 },  { "pov left", 1055 },
 		{ "direction pad", 2048 },
+#ifdef APPLY_FIXES
+		{ "mouse left", 0x500 },  { "mouse right", 0x501 }, { "mouse middle", 0x502 }, { "mouse 4", 0x503 },
+#endif
 		{ NULL, -1 }
 	};
 	// clang-format on
@@ -247,8 +277,148 @@ namespace InputManager
 				g_inputManagerInit = 1;
 			}
 			// clang-format on
+
+#ifdef APPLY_FIXES
+			// Mouse motion through Raw Input. Legacy mouse messages stay on, for the buttons and the wheel.
+			RAWINPUTDEVICE device;
+			device.usUsagePage = 1; // generic desktop
+			device.usUsage = 2;		// mouse
+			device.dwFlags = 0;
+			device.hwndTarget = D3DApp::g_windowData.mainHwnd;
+			g_rawInputRegistered = RegisterRawInputDevices(&device, 1, sizeof(device));
+#endif
 		}
 	}
+
+#ifdef APPLY_FIXES
+	// Reads the mouse once per input update. Deltas cover the time since the previous update (one frame),
+	// so nothing builds up while a menu or loading screen isn't looking at them.
+	void ReleaseMouse()
+	{
+		if (g_mouseCaptured)
+		{
+			ClipCursor(0);
+			ShowCursor(TRUE);
+			g_mouseCaptured = 0;
+		}
+	}
+
+	void HandleWindowMessage(uint32_t msg, uint32_t wParam, int32_t lParam)
+	{
+		if (msg == WM_INPUT)
+		{
+			RAWINPUT input;
+			UINT size = sizeof(input);
+
+			if (GetRawInputData((HRAWINPUT)lParam, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1
+				&& input.header.dwType == RIM_TYPEMOUSE && (input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0)
+			{
+				g_rawAccumX += input.data.mouse.lLastX;
+				g_rawAccumY += input.data.mouse.lLastY;
+			}
+		}
+		else if (msg == WM_MOUSEWHEEL)
+		{
+			g_wheelAccum += (int16_t)HIWORD(wParam);
+		}
+		else if (msg == WM_ACTIVATEAPP && ! wParam)
+		{
+			ReleaseMouse();
+		}
+	}
+
+	void UpdateMouseState()
+	{
+		g_mouseDeltaX = 0;
+		g_mouseDeltaY = 0;
+		g_mouseWheelDelta = 0;
+		g_mouseMiddleClicked = 0;
+
+		HWND hwnd = D3DApp::g_windowData.mainHwnd;
+		uint8_t wasMiddleDown = g_mouseButtonsDown[2];
+
+		if (! hwnd || GetForegroundWindow() != hwnd || IsIconic(hwnd))
+		{
+			// No focus: let the cursor go, and drop anything that came in meanwhile
+			ReleaseMouse();
+			memset(g_mouseButtonsDown, 0, sizeof(g_mouseButtonsDown));
+			g_rawAccumX = 0;
+			g_rawAccumY = 0;
+			g_wheelAccum = 0;
+			return;
+		}
+
+		RECT client;
+		POINT centre;
+		GetClientRect(hwnd, &client);
+		MapWindowPoints(hwnd, 0, (POINT*)&client, 2);
+		centre.x = (client.left + client.right) / 2;
+		centre.y = (client.top + client.bottom) / 2;
+
+		int32_t justCaptured = ! g_mouseCaptured;
+
+		if (! g_mouseCaptured)
+		{
+			ShowCursor(FALSE);
+			g_mouseCaptured = 1;
+		}
+
+		// Kept in the window, so clicks can't land on anything else
+		ClipCursor(&client);
+
+		if (ModernSettings::IsRawMouseInput() && g_rawInputRegistered)
+		{
+			g_mouseDeltaX = g_rawAccumX;
+			g_mouseDeltaY = g_rawAccumY;
+		}
+		else
+		{
+			POINT cursor;
+
+			if (GetCursorPos(&cursor))
+			{
+				g_mouseDeltaX = cursor.x - centre.x;
+				g_mouseDeltaY = cursor.y - centre.y;
+			}
+		}
+
+		g_rawAccumX = 0;
+		g_rawAccumY = 0;
+
+		// The first frame with focus would measure from wherever the cursor was
+		if (justCaptured)
+		{
+			g_mouseDeltaX = 0;
+			g_mouseDeltaY = 0;
+		}
+
+		SetCursorPos(centre.x, centre.y);
+
+		g_mouseWheelDelta = g_wheelAccum;
+		g_wheelAccum = 0;
+
+		// GetAsyncKeyState gives the logical buttons, so a left-handed button swap is respected
+		g_mouseButtonsDown[0] = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+		g_mouseButtonsDown[1] = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
+		g_mouseButtonsDown[2] = (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0;
+		g_mouseButtonsDown[3] = (GetAsyncKeyState(VK_XBUTTON1) & 0x8000) != 0;
+
+		g_mouseMiddleClicked = g_mouseButtonsDown[2] && ! wasMiddleDown;
+
+		int16_t buttons = g_buttonsPressed;
+
+		for (SaveManager::SaveControlMapping* mapping = SaveManager::g_save99Data.saveStructs; mapping < SaveManager::g_save99Data.unusedStructs; ++mapping)
+		{
+			if (mapping->dInputCode >= TOY_INPUT_MOUSE_LEFT && mapping->dInputCode <= TOY_INPUT_MOUSE_4
+				&& g_mouseButtonsDown[mapping->dInputCode - TOY_INPUT_MOUSE_LEFT])
+			{
+				buttons |= (uint16_t)mapping->gameControlId;
+			}
+		}
+
+		g_buttonsPressed = buttons;
+	}
+#endif
 
 	// FUNCTION: TOY2 0x004157E0 [MATCHED]
 	uint8_t IsKeyPressed(int32_t inputCode)
@@ -351,6 +521,13 @@ namespace InputManager
 			}
 		}
 
+#ifdef APPLY_FIXES
+		if (g_directInputSuccess && g_enterSelects && (g_inputStates[DIK_RETURN] || g_inputStates[DIK_NUMPADENTER]))
+			g_buttonsPressed |= INPUT_JUMP;
+
+		UpdateMouseState();
+#endif
+
 		if (g_isInputDeviceValid[0])
 		{
 			if (g_directInputDevices[0]->Poll())
@@ -373,7 +550,13 @@ namespace InputManager
 			{
 				int32_t dInputCode = joystickMapping->dInputCode;
 
+#ifdef APPLY_FIXES
+				// The original reads past g_previousInputStates into g_joystickState.rgbButtons, which only works with
+				// VC6's layout of these globals
+				if (joystickMapping->dInputCode >= 0x400 && dInputCode < 0x41F && g_joystickState.rgbButtons[dInputCode - 0x400])
+#else
 				if (joystickMapping->dInputCode >= 0x400 && dInputCode < 0x41F && g_previousInputStates[dInputCode + 40])
+#endif
 					joystickButtons |= (uint16_t)(joystickMapping->gameControlId);
 
 				++joystickMapping;
@@ -475,6 +658,14 @@ namespace InputManager
 				return i;
 		}
 
+#ifdef APPLY_FIXES
+		for (int32_t m = 0; m < 4; m++)
+		{
+			if (g_mouseButtonsDown[m])
+				return TOY_INPUT_MOUSE_LEFT + m;
+		}
+#endif
+
 		for (int32_t j = 0; j < 32; j++)
 		{
 			if (g_joystickState.rgbButtons[j])
@@ -506,6 +697,10 @@ namespace InputManager
 				g_directInputDevice->Unacquire();
 				g_directInputDevice->Release();
 			}
+
+#ifdef APPLY_FIXES
+			ReleaseMouse();
+#endif
 
 			for (int32_t i = 0; i < 4; i++)
 			{

@@ -189,6 +189,12 @@ enum ToyInputCodes
 	TOY_INPUT_POVRIGHT = 0x41D,
 	TOY_INPUT_POVDOWN = 0x41E,
 	TOY_INPUT_POVLEFT = 0x41F,
+
+	// Not in the original game (APPLY_FIXES): mouse buttons, read through a DirectInput mouse device
+	TOY_INPUT_MOUSE_LEFT = 0x500,
+	TOY_INPUT_MOUSE_RIGHT = 0x501,
+	TOY_INPUT_MOUSE_MIDDLE = 0x502,
+	TOY_INPUT_MOUSE_4 = 0x503,
 	TOY_INPUT_DIRECTIONPAD = 0x800,
 	TOY_INPUT_UNKNOWN = 0xFFFFFFFF,
 };

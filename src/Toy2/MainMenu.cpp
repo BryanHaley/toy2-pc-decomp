@@ -2,6 +2,7 @@
 #include "Toy2/Toy2.h"
 #include "AudioManager/AudioManager.h"
 #include "InputManager.h"
+#include "Modern/ModernSettings.h"
 #include "Nu3D/Camera.h"
 #include "SoftwareRenderer.h"
 #include "Renderer/Renderer.h"
@@ -28,6 +29,9 @@ namespace Toy2
 		// FUNCTION: TOY2 0x00441980
 		void RenderMenu()
 		{
+#ifdef APPLY_FIXES
+			InputManager::g_enterSelects = 1;
+#endif
 			Toy2::ProcessMiscEventsEx();
 
 			RGBA color;
@@ -363,7 +367,14 @@ namespace Toy2
 
 		// the y position of the four entries: configure controller, music volume, sfx volume and configure gfx
 		// GLOBAL: TOY2 0x004F6BD4
+#ifdef APPLY_FIXES
+		// Not in the original game: a fifth entry, "modernization settings"
+		int32_t g_unk4F6BD4[5] = { 65, 85, 105, 125, 145 };
+		const int32_t OPTIONS_LAST_ENTRY = 4;
+#else
 		int32_t g_unk4F6BD4[4] = { 65, 85, 105, 125 };
+		const int32_t OPTIONS_LAST_ENTRY = 3;
+#endif
 
 		// GLOBAL: TOY2 0x0055A0E8
 		int32_t g_unk55A0E8;
@@ -471,7 +482,7 @@ namespace Toy2
 								AudioManager::PlayOneShotSoundGlobal(1, 4608, 80, 80);
 							}
 
-							if ((InputManager::g_curButtonsPressed & INPUT_DOWN) != 0 && selected < 3)
+							if ((InputManager::g_curButtonsPressed & INPUT_DOWN) != 0 && selected < OPTIONS_LAST_ENTRY)
 							{
 								++selected;
 								arrowNext = 1;
@@ -581,12 +592,19 @@ namespace Toy2
 					Renderer::DrawMenuText(g_unk4F6BD4[1] + 14, "music volume", 0);
 					Renderer::DrawMenuText(g_unk4F6BD4[2] + 14, "sfx volume", 0);
 					Renderer::DrawMenuText(g_unk4F6BD4[3] + 14, "configure gfx", 0);
+#ifdef APPLY_FIXES
+					Renderer::DrawMenuText(g_unk4F6BD4[4] + 14, "modernization settings", 0);
+#endif
 
 					Renderer::DrawMenuTextScaled(160, 190, "jump:select  cancel:go back", 0, 1, 1536);
 				}
 				else if (editing == 1)
 				{
+#ifdef APPLY_FIXES
+					if (scrollPos != g_unk4F6BD4[0] << 8 && scrollPos != g_unk4F6BD4[3] << 8 && scrollPos != g_unk4F6BD4[4] << 8)
+#else
 					if (scrollPos != g_unk4F6BD4[0] << 8 && scrollPos != g_unk4F6BD4[3] << 8)
+#endif
 						Renderer::DrawMenuTextScaled(160, 190, "jump:accept  cancel:go back", 0, 1, 1536);
 
 					if (scrollPos == g_unk4F6BD4[0] << 8)
@@ -692,6 +710,11 @@ namespace Toy2
 
 					if (scrollPos == g_unk4F6BD4[3] << 8)
 						ShowGraphicsConfig();
+
+#ifdef APPLY_FIXES
+					if (scrollPos == g_unk4F6BD4[4] << 8)
+						ModernSettings::ShowMenu();
+#endif
 				}
 
 				Nullsub3();

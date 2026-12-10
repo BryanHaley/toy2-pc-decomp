@@ -62,6 +62,26 @@ namespace SaveManager
 			g_save99Data.saveStructs[i].gameControlId = 0;
 		}
 
+#ifdef APPLY_FIXES
+		// Modern defaults: WASD, mouse to fire and spin, F for the visor, Escape to pause.
+		// The arrows, Escape (cancel/menu), F1 and F2 are added back below as fixed fallbacks.
+		g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
+
+		AddInputEntry(TOY_INPUT_W, INPUT_UP);
+		AddInputEntry(TOY_INPUT_S, INPUT_DOWN);
+		AddInputEntry(TOY_INPUT_A, INPUT_LEFT);
+		AddInputEntry(TOY_INPUT_D, INPUT_RIGHT);
+		AddInputEntry(TOY_INPUT_X, INPUT_CANCEL);
+		AddInputEntry(TOY_INPUT_SPACE, INPUT_JUMP);
+		AddInputEntry(TOY_INPUT_MOUSE_LEFT, INPUT_FIRE);
+		AddInputEntry(TOY_INPUT_MOUSE_RIGHT, INPUT_SPIN);
+		AddInputEntry(TOY_INPUT_NEXT, INPUT_CAMERA_RIGHT);
+		AddInputEntry(TOY_INPUT_DEL, INPUT_CAMERA_LEFT);
+		AddInputEntry(TOY_INPUT_Q, INPUT_TARGET_LOCK);
+		AddInputEntry(TOY_INPUT_F, INPUT_VISOR_TOGGLE);
+		AddInputEntry(TOY_INPUT_X, INPUT_SECRET_MENU);
+		AddInputEntry(TOY_INPUT_ESC, INPUT_MENU);
+#else
 		AddInputEntry(TOY_INPUT_CAPITALA, INPUT_UP);
 		AddInputEntry(TOY_INPUT_CAPITALB, INPUT_DOWN);
 		AddInputEntry(TOY_INPUT_CAPITALC, INPUT_LEFT);
@@ -76,6 +96,7 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_TAB, INPUT_VISOR_TOGGLE);
 		AddInputEntry(TOY_INPUT_X, INPUT_SECRET_MENU);
 		AddInputEntry(TOY_INPUT_RETURNKEY, INPUT_MENU);
+#endif
 		AddInputEntry(TOY_INPUT_JOY10, INPUT_CANCEL);
 		AddInputEntry(TOY_INPUT_JOY1, INPUT_JUMP);
 		AddInputEntry(TOY_INPUT_JOY2, INPUT_FIRE);
@@ -94,6 +115,26 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_F1, INPUT_JUMP);
 		AddInputEntry(TOY_INPUT_F2, INPUT_MENU);
 	}
+
+#ifdef APPLY_FIXES
+	void AddFixedBindings()
+	{
+		// The control screen strips every Escape binding while it is open and only puts back Escape = cancel,
+		// so the pause binding has to be restored with it
+		AddInputEntry(TOY_INPUT_ESC, INPUT_CANCEL);
+		AddInputEntry(TOY_INPUT_ESC, INPUT_MENU);
+	}
+
+	void MigrateControls()
+	{
+		// Toy2099.sav files written before the modern defaults existed carry the original bindings
+		if (g_save99Data.unused1 != CONTROLS_VERSION_MODERN)
+		{
+			Init();
+			SaveToFile(99, 0);
+		}
+	}
+#endif
 
 	// FUNCTION: TOY2 0x004A2C20 [MATCHED]
 	void InitProgressData(Save0Data* save)
@@ -141,7 +182,7 @@ namespace SaveManager
 			emptyStrPtr = &emptyStr;
 
 		char buffer[256];
-		sprintf(buffer, "Toy2%02d.sav", saveNum);
+		sprintf(buffer, TOY2_SAVE_FILE_FORMAT, saveNum);
 
 		FILE* fileHandle = fopen(buffer, "wb");
 

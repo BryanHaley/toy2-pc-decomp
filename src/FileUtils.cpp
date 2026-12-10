@@ -144,6 +144,24 @@ namespace FileUtils
 		strcpy(g_cdPathRegValue, g_pathRegValue);
 		SetCurrentDirectoryA(g_cdPathRegValue);
 		strcat(g_pathRegValue, "data\\");
+
+		// Saves go in "save\" (TOY2_SAVE_FILE_FORMAT). Move any from older builds that kept them next to the exe.
+		CreateDirectoryA("save", 0);
+
+		WIN32_FIND_DATAA findData;
+		HANDLE findHandle = FindFirstFileA("Toy2??.sav", &findData);
+
+		if (findHandle != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				char movedSavePath[MAX_PATH];
+				sprintf(movedSavePath, "save\\%s", findData.cFileName);
+				MoveFileA(findData.cFileName, movedSavePath);
+			} while (FindNextFileA(findHandle, &findData));
+
+			FindClose(findHandle);
+		}
 #else
 		if (! RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software", 0, KEY_ALL_ACCESS, &phkResult))
 		{

@@ -1,4 +1,5 @@
 #include "Toy2/Camera.h"
+#include "Modern/ModernSettings.h"
 #include "Nu3D/Math.h"
 #include "InputManager.h"
 #include "Toy2/Toy2.h"
@@ -381,6 +382,12 @@ namespace Toy2
 			cameraState->unkShort6 = 0;
 			cameraState->orbitPitch = 64;
 
+#ifdef APPLY_FIXES
+			// The modern camera starts a little higher, so Buzz isn't hiding the path ahead
+			if (IsModernCameraEnabled())
+				cameraState->orbitPitch = MODERN_CAMERA_DEFAULT_PITCH;
+#endif
+
 			g_unk529E4C = 0;
 			g_unk52F118 = 0;
 			g_freezeBuzz = 0;
@@ -694,6 +701,17 @@ namespace Toy2
 			return z * z + y * y + pos->x * pos->x < flag;
 		}
 
+#ifdef APPLY_FIXES
+		// Not in the original game: mouse aiming in the visor ("first person aim modern"). The mouse moves the aim directly (no turn velocity,
+		// acceleration or easing), the way a first person game reads it.
+		namespace VisorMouse
+		{
+			const int32_t SENSITIVITY = 16; // 1/16ths of an angle unit per mouse count at sensitivity 10, about 0.09 degrees
+			int32_t g_yawRemainder;
+			int32_t g_pitchRemainder;
+		}
+#endif
+
 		// FUNCTION: TOY2 0x004038E0
 		void VisorMode(Toy2::Camera::GameplayCameraState* state)
 		{
@@ -736,6 +754,17 @@ namespace Toy2
 			// entering the visor
 			if (cameraState == 3)
 			{
+#ifdef APPLY_FIXES
+				// With the modern camera, the visor opens looking where the camera was looking
+				if (IsModernCameraEnabled())
+				{
+					g_buzzActor.transform.angles.yaw = state->orbitYaw & 0xFFF;
+					g_buzzActor.facingAngle = g_buzzActor.transform.angles.yaw;
+				}
+
+				VisorMouse::g_yawRemainder = 0;
+				VisorMouse::g_pitchRemainder = 0;
+#endif
 				AudioManager::PlaySoundEffect(42, &g_buzzActor.transform.pos);
 				state->angles.pitch = 0;
 				state->angles.yaw = g_buzzActor.transform.angles.yaw;
@@ -1191,6 +1220,33 @@ namespace Toy2
 				state->targetPos.x = (pitch - 1024) & 0xFFF;
 			}
 
+#ifdef APPLY_FIXES
+			// Mouse aim, on top of the keys/stick. targetPos.x holds the aim pitch (positive looks down).
+			if (ModernSettings::IsModernFirstPersonAim() && (InputManager::g_mouseDeltaX || InputManager::g_mouseDeltaY))
+			{
+				int32_t yawTurn = ModernSettings::MouseToAngle(&VisorMouse::g_yawRemainder, InputManager::g_mouseDeltaX, VisorMouse::SENSITIVITY);
+				int32_t pitchTurn = ModernSettings::MouseToAngle(&VisorMouse::g_pitchRemainder, InputManager::g_mouseDeltaY, VisorMouse::SENSITIVITY);
+
+				g_buzzActor.transform.angles.yaw = (g_buzzActor.transform.angles.yaw + yawTurn) & 0xFFF;
+
+				// Same limits as the original aim, stored offset by 1024 so they don't wrap
+				int32_t pitch = ((state->targetPos.x + 1024) & 0xFFF) + pitchTurn;
+
+				if (pitch < 200)
+					pitch = 200;
+
+				if (pitch > 1824)
+					pitch = 1824;
+
+				state->targetPos.x = (pitch - 1024) & 0xFFF;
+
+				// Aiming by hand drops a lock-on, like the aim keys do
+				g_unk50A540 = 0;
+				g_unk50A130 = 0;
+				g_unk50A138 = 0;
+			}
+#endif
+
 			{
 				int32_t pitchKick = 0;
 
@@ -1216,6 +1272,16 @@ namespace Toy2
 					yawDelta -= 4096;
 
 				state->angles.yaw = (state->angles.yaw + (yawDelta * (int32_t)Renderer::g_frameDelta) / 8) & 0xFFF;
+
+#ifdef APPLY_FIXES
+				// The original eases the view towards the aim (1/8 per frame), which feels like lag under a mouse.
+				// With modern aim the view is the aim; the shot kick still applies.
+				if (ModernSettings::IsModernFirstPersonAim())
+				{
+					state->angles.pitch = (pitchKick + state->targetPos.x) & 0xFFF;
+					state->angles.yaw = g_buzzActor.transform.angles.yaw & 0xFFF;
+				}
+#endif
 			}
 
 			g_buzzActor.actorFlags &= ~Actor::ACTOR_CUTSCENE_MOVE;
@@ -2013,6 +2079,178 @@ namespace Toy2
 				state->pos.y = buzzY - 32 * (int32_t)sqrt((double)(160000 - xSquared - zSquared)) - 4096;
 		}
 
+#ifdef APPLY_FIXES
+		// Not in the original game: the "modern camera" option.
+		// The mouse orbits the camera around Buzz, the wheel zooms, the middle button resets the zoom, and the camera
+		// is pulled in front of any geometry between it and Buzz. The camera sits exactly behind orbitYaw with no lag,
+		// so CalculateMaxTurnAngle (which measures from targetPos to Buzz) makes WASD relative to the view.
+		namespace ModernCamera
+		{
+			const int32_t DEFAULT_DISTANCE = 1200; // the original's g_buzzCameraDistance
+			const int32_t MIN_DISTANCE = 350;
+			const int32_t MAX_DISTANCE = 3000;
+			const int32_t WHEEL_STEP = 150;		 // per 120 units of wheel travel (one notch)
+			const int32_t MIN_PITCH = -640;		 // camera below Buzz, looking up (~56 degrees)
+			const int32_t MAX_PITCH = 900;		 // camera above Buzz, looking down (~79 degrees)
+			const int32_t MOUSE_SENSITIVITY = 20; // 1/16ths of an angle unit (4096 per turn) per mouse count, at sensitivity 10
+			const int32_t COLLISION_RADIUS = 512;  // the camera's sphere, in SweepAndSlide units
+			const int32_t WALL_MARGIN = 80;		 // keep the camera this far in front of geometry
+			const int32_t PIVOT_HEIGHT = 10240;	 // above Buzz's origin, roughly his chest
+
+			int32_t g_zoomDistance = DEFAULT_DISTANCE;
+			int32_t g_yawRemainder;
+			int32_t g_pitchRemainder;
+
+		}
+
+		BOOL IsModernCameraEnabled() { return ModernSettings::IsModernThirdPersonCamera(); }
+
+		void ModernMode(Toy2::Camera::GameplayCameraState* state)
+		{
+			int32_t frameDelta = Renderer::g_frameDelta;
+			int32_t buzzX = g_buzzActor.transform.pos.x;
+			int32_t buzzY = g_buzzActor.transform.pos.y;
+			int32_t buzzZ = g_buzzActor.transform.pos.z;
+
+			// Mouse look is ignored while a cutscene owns the camera
+			if ((g_inCutscene & 1) == 0)
+			{
+				int32_t yawTurn = ModernSettings::MouseToAngle(&ModernCamera::g_yawRemainder, InputManager::g_mouseDeltaX, ModernCamera::MOUSE_SENSITIVITY);
+				int32_t pitchTurn = ModernSettings::MouseToAngle(&ModernCamera::g_pitchRemainder, InputManager::g_mouseDeltaY, ModernCamera::MOUSE_SENSITIVITY);
+
+				// The camera rotate keys still work, at the original speed
+				if ((InputManager::g_directionInputState & DIR_CAMERA_LEFT) != 0)
+					yawTurn += 32 * frameDelta / 2;
+
+				if ((InputManager::g_directionInputState & DIR_CAMERA_RIGHT) != 0)
+					yawTurn -= 32 * frameDelta / 2;
+
+				state->orbitYaw = (state->orbitYaw + yawTurn) & 0xFFF;
+				state->orbitPitch += pitchTurn;
+
+				ModernCamera::g_zoomDistance -= InputManager::g_mouseWheelDelta * ModernCamera::WHEEL_STEP / 120;
+
+				if (InputManager::g_mouseMiddleClicked)
+					ModernCamera::g_zoomDistance = ModernCamera::DEFAULT_DISTANCE;
+			}
+
+			if (ModernCamera::g_zoomDistance < ModernCamera::MIN_DISTANCE)
+				ModernCamera::g_zoomDistance = ModernCamera::MIN_DISTANCE;
+
+			if (ModernCamera::g_zoomDistance > ModernCamera::MAX_DISTANCE)
+				ModernCamera::g_zoomDistance = ModernCamera::MAX_DISTANCE;
+
+			if (state->orbitPitch < ModernCamera::MIN_PITCH)
+				state->orbitPitch = ModernCamera::MIN_PITCH;
+
+			if (state->orbitPitch > ModernCamera::MAX_PITCH)
+				state->orbitPitch = ModernCamera::MAX_PITCH;
+
+			// Follow Buzz vertically with a little smoothing so jumps don't jerk the view (Y grows downwards)
+			if (buzzY > state->followY + 0x4000)
+				state->followY = buzzY - 0x4000;
+
+			if (buzzY < state->followY - 0x4000)
+				state->followY = buzzY + 0x4000;
+
+			state->followY -= (state->followY - buzzY) * frameDelta / 6;
+			state->smoothedY -= frameDelta * (state->smoothedY - state->followY) / 6;
+
+			int32_t pivot[4];
+			pivot[0] = buzzX;
+			pivot[1] = state->smoothedY - ModernCamera::PIVOT_HEIGHT;
+			pivot[2] = buzzZ;
+			pivot[3] = 0;
+
+			// Direction from Buzz to the camera, for the zoomed distance
+			int32_t orbitYaw = state->orbitYaw;
+			int32_t orbitPitch = state->orbitPitch;
+			int32_t zoom = ModernCamera::g_zoomDistance;
+			int32_t horizontalDistance = (zoom * Numerics::g_sinCosLUT[(orbitPitch + 1024) & 0xFFF]) >> 14;
+			int32_t ray[3];
+			ray[0] = -((horizontalDistance * Numerics::g_sinCosLUT[orbitYaw & 0xFFF]) >> 9);
+			ray[1] = (zoom * Numerics::g_sinCosLUT[(orbitPitch - 2048) & 0xFFF]) >> 9;
+			ray[2] = -((horizontalDistance * Numerics::g_sinCosLUT[(orbitYaw + 1024) & 0xFFF]) >> 9);
+
+			// Pull the camera in front of whatever is between it and Buzz. This uses the collision Buzz walks on
+			// (SweepAndSlide, like the visor's aim): the camera-only query skips surfaces marked as no-camera, which
+			// includes the walls around the edge of the levels.
+			int32_t allowedDistance = zoom;
+
+			if (ModernSettings::IsCameraCollision())
+			{
+				Transform start;
+				Transform sweep;
+
+				memset(&start, 0, sizeof(start));
+				memset(&sweep, 0, sizeof(sweep));
+
+				start.pos.x = pivot[0];
+				start.pos.y = pivot[1];
+				start.pos.z = pivot[2];
+				sweep.pos.x = ray[0];
+				sweep.pos.y = ray[1];
+				sweep.pos.z = ray[2];
+
+				if (Nu3D::Collision::SweepAndSlide(&start, &sweep, 0x8000, 0, ModernCamera::COLLISION_RADIUS))
+				{
+					// How far the sweep got along the ray (it may have slid sideways after the hit)
+					double rayX = ray[0] >> 5;
+					double rayY = ray[1] >> 5;
+					double rayZ = ray[2] >> 5;
+					double rayLength = sqrt(rayX * rayX + rayY * rayY + rayZ * rayZ);
+					double along = 0.0;
+
+					if (rayLength > 0.0)
+						along = ((sweep.pos.x >> 5) * rayX + (sweep.pos.y >> 5) * rayY + (sweep.pos.z >> 5) * rayZ) / rayLength;
+
+					allowedDistance = (int32_t)along - ModernCamera::WALL_MARGIN;
+
+					if (allowedDistance < 10)
+						allowedDistance = 10;
+
+					if (allowedDistance > zoom)
+						allowedDistance = zoom;
+				}
+			}
+
+			// Snap in when blocked, ease back out when the view clears or the zoom grows
+			if (allowedDistance < state->distance)
+			{
+				state->distance = allowedDistance;
+			}
+			else
+			{
+				int32_t step = 48 * frameDelta;
+
+				if (state->distance + step > allowedDistance)
+					state->distance = allowedDistance;
+				else
+					state->distance += step;
+			}
+
+			int32_t distance = state->distance;
+			horizontalDistance = (distance * Numerics::g_sinCosLUT[(orbitPitch + 1024) & 0xFFF]) >> 14;
+
+			state->targetPos.x = pivot[0] - ((horizontalDistance * Numerics::g_sinCosLUT[orbitYaw & 0xFFF]) >> 9);
+			state->targetPos.y = pivot[1] + ((distance * Numerics::g_sinCosLUT[(orbitPitch - 2048) & 0xFFF]) >> 9);
+			state->targetPos.z = pivot[2] - ((horizontalDistance * Numerics::g_sinCosLUT[(orbitYaw + 1024) & 0xFFF]) >> 9);
+
+			state->pos.x = state->targetPos.x;
+			state->pos.y = state->targetPos.y;
+			state->pos.z = state->targetPos.z;
+
+			// Look straight at the pivot: positive pitch looks down
+			state->angles.yaw = orbitYaw & 0xFFF;
+			state->angles.pitch = orbitPitch & 0xFFF;
+			state->roll = 0;
+			state->collisionFlags = 0;
+
+			// Hints that swing the classic camera towards points of interest are consumed and ignored
+			g_unk50A118.x = 0x80000000;
+		}
+#endif
+
 		// FUNCTION: TOY2 0x00405860
 		void UpdateActiveTransform()
 		{
@@ -2079,6 +2317,10 @@ namespace Toy2
 
 				if (g_cameraState)
 					VisorMode(&g_gameplayCameraState);
+#ifdef APPLY_FIXES
+				else if (IsModernCameraEnabled())
+					ModernMode(&g_gameplayCameraState);
+#endif
 				else
 					GameplayMode(&g_gameplayCameraState);
 
@@ -2131,7 +2373,12 @@ namespace Toy2
 						g_cutsceneFrameTimer = 24;
 				}
 
-				GameplayMode(&g_gameplayCameraState);
+#ifdef APPLY_FIXES
+				if (IsModernCameraEnabled())
+					ModernMode(&g_gameplayCameraState);
+				else
+#endif
+					GameplayMode(&g_gameplayCameraState);
 				SmoothToTarget(&g_scriptedCameraState);
 
 				blendTimer = g_cameraBlendTimer;

@@ -33,5 +33,18 @@ namespace InputManager
 	int32_t GetCurButtonsPressed();
 	void UpdateDirectionInputState();
 
+#ifdef APPLY_FIXES
+	// Not in the original game: per-frame mouse motion for the modern camera
+	extern int32_t g_mouseDeltaX;
+	extern int32_t g_mouseDeltaY;
+	extern int32_t g_mouseWheelDelta;
+	extern uint8_t g_mouseMiddleClicked;
+	extern int32_t g_enterSelects;
+	extern int32_t g_enterSelectsInGame;
+
+	// Raw Input motion and the wheel come through the window procedure
+	void HandleWindowMessage(uint32_t msg, uint32_t wParam, int32_t lParam);
+#endif
+
 	STATIC_ASSERT(sizeof(InputMapping) == 0x8);
 }

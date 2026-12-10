@@ -95,11 +95,46 @@ The original game read its install and CD paths from `HKLM\Software\TravellersTa
 
 - `<exe folder>\data\` is the install path
 - `<exe folder>\` is the CD path (`audio\`, `rtlibs\`, `validate.tta`)
-- Saves (`Toy2NN.sav`), `toy2.cfg` and `toy2.log` are written next to the exe
+- Saves (`Toy2NN.sav`) go in `<exe folder>\save\`. Saves left next to the exe by older builds are moved there on startup.
+- `toy2.cfg` (graphics options), `modern.cfg` (modernization settings) and `toy2.log` are written next to the exe
+
+## Controls
+
+The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebound under **Options → Configure controller**, including the mouse buttons:
+
+| Action | Default |
+| --- | --- |
+| Move | W A S D (the arrow keys always work too) |
+| Jump | Space |
+| Fire | Left mouse |
+| Spin attack | Right mouse |
+| Visor (first person) | F |
+| Lock-on | Q |
+| Rotate camera | Delete / Page Down |
+| Pause | Escape |
+
+Control saves made with the original defaults are reset to these once. Enter selects in menus as well as Space (Enter doesn't jump in play).
+
+### Modernization settings
+
+**Options → Modernization settings**, and **Modernization** in the pause menu, hold the new options (both edit the same settings, saved straight away). Each one defaults to the modern behaviour:
+
+| Setting | Modern | Classic / off |
+| --- | --- | --- |
+| Third person camera | The mouse orbits the camera around Buzz, the wheel zooms, the middle button resets the zoom. W always moves away from the camera. | The original follow camera |
+| First person aim | In the visor the mouse aims directly, with no turn acceleration or easing. Moving the mouse drops a lock-on. | The original eased aim, keys or stick only |
+| Mouse sensitivity | 1 to 20, default 10. Applies to the camera and the visor. | |
+| Raw mouse input | Mouse motion from Raw Input: no pointer acceleration, unaffected by the Windows pointer speed | Motion from the Windows cursor, with pointer speed and "Enhance pointer precision" applied |
+| Camera collision | The modern camera moves in front of walls and floors, so it can't see outside the level | The camera passes through walls |
+
+While the game has focus the cursor is hidden and kept inside the window.
 
 ## Differences from the upstream build
 
 - Modern MSVC (C++17, static CRT) and Windows SDK headers instead of VC6 SP3 and the DirectX 6.1 SDK
 - `DirectInputCreateA` is resolved from `dinput.dll` at runtime (`src/Compat/DInputShim.cpp`), because the Windows SDK only ships `dinput8.lib`
 - Portable install paths (above)
+- Mouse support (Raw Input), modern default controls, Enter in menus and the modernization settings (above)
+- The window message loop handles every waiting message each frame instead of one
+- Joystick buttons are read from the joystick state directly; the original reads them by overrunning another array, which only works with VC6's memory layout
 - The `// FUNCTION: TOY2 0x...` annotations, `reccmp-project.yml` and `decomp_utils.py` are kept for reference and for syncing with upstream. They are not meaningful for this build.

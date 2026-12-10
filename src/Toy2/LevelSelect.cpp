@@ -779,7 +779,14 @@ namespace Toy2
 				}
 			LBL_DRAW_FRAME:
 
+#ifdef APPLY_FIXES
+				// The level selector is drawn by the gameplay loop, but Enter should pick a level here
+				InputManager::g_enterSelectsInGame = 1;
 				Toy2::RenderGame(1);
+				InputManager::g_enterSelectsInGame = 0;
+#else
+				Toy2::RenderGame(1);
+#endif
 
 				for (int32_t tokenIconIdx = 0; tokenIconIdx < tokenIconCount; ++tokenIconIdx)
 					Renderer::Sprite::DrawScaled(

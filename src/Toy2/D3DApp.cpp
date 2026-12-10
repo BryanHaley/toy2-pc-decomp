@@ -1,6 +1,7 @@
 #include "Toy2/D3DApp.h"
 #include "Toy2/Toy2.h"
 #include "Logger.h"
+#include "InputManager.h"
 #include <cstdio>
 
 namespace D3DApp
@@ -479,7 +480,13 @@ namespace D3DApp
 	// FUNCTION: TOY2 0x004A6CC0
 	int32_t ProcessWndEvents()
 	{
+#ifdef APPLY_FIXES
+		// The original takes one message per frame; Raw Input sends one per mouse report (up to 1000 a second),
+		// so take everything that's waiting
+		while (PeekMessageA(&g_windowData.wndEventMsg, 0, 0, 0, 1))
+#else
 		if (PeekMessageA(&g_windowData.wndEventMsg, 0, 0, 0, 1))
+#endif
 		{
 			if (g_windowData.wndEventMsg.message == WM_QUIT)
 			{
@@ -928,6 +935,10 @@ namespace D3DApp
 	{
 		LPARAM copyLParam = lParam;
 		WPARAM copyWParam = wParam;
+
+#ifdef APPLY_FIXES
+		InputManager::HandleWindowMessage(msg, wParam, lParam);
+#endif
 
 		if (! ProcessWndProc(&wParam, &lParam, hWnd, msg, wParam, lParam))
 		{

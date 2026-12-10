@@ -1,4 +1,5 @@
 #include "Toy2/Toy2.h"
+#include "Modern/ModernSettings.h"
 #include "Toy2/D3DApp.h"
 #include "Logger.h"
 #include "FileUtils.h"
@@ -475,7 +476,15 @@ namespace Toy2
 
 	// the number of entries of every pause menu
 	// GLOBAL: TOY2 0x005039BC
+#ifdef APPLY_FIXES
+	// Not in the original game: "modernization" in the main pause menu, and its own page
+	uint8_t g_scrollCountsPerMenu[6] = { 5, 2, 2, 2, 2, ModernSettings::ROW_COUNT };
+
+	// Left/right repeat for the sensitivity row
+	int32_t g_modernChangeDelay;
+#else
 	uint8_t g_scrollCountsPerMenu[5] = { 4, 2, 2, 2, 2 };
+#endif
 
 	// GLOBAL: TOY2 0x00502750
 	char g_sfxVolumeStr[15] = "sfx **********";
@@ -618,14 +627,39 @@ namespace Toy2
 							goto LBL_VOL_SELECT;
 						}
 
+#ifdef APPLY_FIXES
+						if (scrollIdx == 3)
+						{
+							AudioManager::PlaySoundEffect(61, 0);
+							g_pauseMenuType = MENU_MODERN;
+							g_gameMenuScrollIdx = 0;
+							g_modernChangeDelay = 0;
+
+							break;
+						}
+
+						if (scrollIdx != 4)
+							goto LBL_TEST_VOL_SELECT;
+#else
 						if (scrollIdx != 3)
 							goto LBL_TEST_VOL_SELECT;
+#endif
 
 						AudioManager::PlaySoundEffect(61, 0);
 						g_pauseMenuType = MENU_AREYOUSURE;
 						g_gameMenuScrollIdx = 0;
 
 						break;
+
+#ifdef APPLY_FIXES
+					case MENU_MODERN:
+						// Changes apply (and save) as they're made, so jump and cancel both just go back
+						g_pauseMenuType = MENU_MAIN;
+						g_gameMenuScrollIdx = 3;
+						AudioManager::PlaySoundEffect(62, 0);
+
+						goto LABEL_41;
+#endif
 
 					case MENU_CAMERA:
 						if (scrollIdx)
@@ -811,6 +845,38 @@ namespace Toy2
 
 					AudioManager::SetVolumes(2 * g_musicSliderToAmplitude[bgmVolume] / 3, 3 * g_soundSliderToAmplitude[sfxVolume] / 2);
 				}
+#ifdef APPLY_FIXES
+				else if (g_pauseMenuType == MENU_MODERN)
+				{
+					int16_t cur = InputManager::g_curButtonsPressed;
+					int16_t pressed = cur & ~InputManager::g_prevButtonsPressed;
+					int32_t direction = (cur & INPUT_RIGHT) != 0 ? 1 : -1;
+					int32_t changed = 0;
+
+					if ((cur & (INPUT_LEFT | INPUT_RIGHT)) == 0)
+						g_modernChangeDelay = 0;
+
+					if (g_modernChangeDelay > 0)
+						g_modernChangeDelay -= Renderer::g_frameDelta;
+
+					if (scrollIdx == ModernSettings::ROW_SENSITIVITY)
+					{
+						// Steps once per press, then repeats while held
+						if (g_modernChangeDelay <= 0 && (cur & (INPUT_LEFT | INPUT_RIGHT)) != 0)
+						{
+							changed = ModernSettings::ChangeRow(scrollIdx, direction);
+							g_modernChangeDelay = (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0 ? 20 : 6;
+						}
+					}
+					else if ((pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
+					{
+						changed = ModernSettings::ChangeRow(scrollIdx, direction);
+					}
+
+					if (changed)
+						AudioManager::PlaySoundEffect(61, 0);
+				}
+#endif
 			}
 
 			if ((InputManager::g_curButtonsPressed & INPUT_MENU) == 0 || (InputManager::g_prevButtonsPressed & INPUT_MENU) != 0)
@@ -1976,6 +2042,11 @@ namespace Toy2
 		}
 
 		Animation::AnimateActors(Actor::g_activeActorArray);
+
+#ifdef APPLY_FIXES
+		// Enter selects in the pause menu, but doesn't jump during play
+		InputManager::g_enterSelects = g_isPaused || InputManager::g_enterSelectsInGame;
+#endif
 		ProcessMiscEventsEx();
 
 		if (g_hasBackdrop || g_hasStaticBackdrop)
@@ -2391,7 +2462,7 @@ namespace Toy2
 		{
 			int32_t nextSaveIndex = saveIndex + 1;
 
-			sprintf(slotFileName, "Toy2%02d.sav", saveIndex + 1);
+			sprintf(slotFileName, TOY2_SAVE_FILE_FORMAT, saveIndex + 1);
 
 			FILE* saveFile = fopen(slotFileName, "rb");
 
@@ -2456,6 +2527,9 @@ namespace Toy2
 				g_extraControlsUnused = 15;
 			}
 
+#ifdef APPLY_FIXES
+			InputManager::g_enterSelects = 1;
+#endif
 			InputManager::UpdateButtonStates();
 
 			if (g_inputSuppressFrames)
@@ -2603,7 +2677,7 @@ namespace Toy2
 						{
 							if ((buttons & INPUT_JUMP) && g_saveNameBuffers[slotCursor].name[0])
 							{
-								sprintf(slotFileName, "Toy2%02d.sav", slotCursor + 1);
+								sprintf(slotFileName, TOY2_SAVE_FILE_FORMAT, slotCursor + 1);
 
 								FILE* saveFile = fopen(slotFileName, "rb");
 
@@ -2719,7 +2793,7 @@ namespace Toy2
 								{
 									int32_t nextRefreshIndex = refreshIndex + 1;
 
-									sprintf(refreshFileName, "Toy2%02d.sav", refreshIndex + 1);
+									sprintf(refreshFileName, TOY2_SAVE_FILE_FORMAT, refreshIndex + 1);
 
 									FILE* saveFile = fopen(refreshFileName, "rb");
 
@@ -5083,7 +5157,7 @@ namespace Toy2
 		AudioManager::SetVolumesProcessed(128, 255);
 
 		// slot 0 is the settings of the game, slot 99 the controls
-		sprintf(saveFilePath, "Toy2%02d.sav", 0);
+		sprintf(saveFilePath, TOY2_SAVE_FILE_FORMAT, 0);
 		saveFile = fopen(saveFilePath, "rb");
 
 		if (saveFile)
@@ -5100,7 +5174,7 @@ namespace Toy2
 			fclose(saveFile);
 		}
 
-		sprintf(secondSaveFileName, "Toy2%02d.sav", 99);
+		sprintf(secondSaveFileName, TOY2_SAVE_FILE_FORMAT, 99);
 		secondSaveFile = fopen(secondSaveFileName, "rb");
 
 		if (secondSaveFile)
@@ -5116,6 +5190,10 @@ namespace Toy2
 			fread(&SaveManager::g_save99Data, 1, 392, secondSaveFile);
 			fclose(secondSaveFile);
 		}
+
+#ifdef APPLY_FIXES
+		SaveManager::MigrateControls();
+#endif
 
 		SaveManager::InitProgressData(&SaveManager::g_save0Data);
 		SaveManager::LoadProgressData(&SaveManager::g_save0Data);
@@ -6384,6 +6462,9 @@ namespace Toy2
 					g_controlSettingsScrollIndex = 0;
 					g_controlDelay = 30;
 					InputManager::g_curButtonsPressed = 0;
+#ifdef APPLY_FIXES
+					SaveManager::AddFixedBindings();
+#endif
 					AudioManager::PlayOneShotSoundGlobal(2, 4608, 80, 80);
 				}
 
@@ -6401,6 +6482,9 @@ namespace Toy2
 					SaveManager::AddInputEntry(TOY_INPUT_CAPITALD, INPUT_RIGHT);
 					SaveManager::AddInputEntry(TOY_INPUT_F1, INPUT_JUMP);
 					SaveManager::AddInputEntry(TOY_INPUT_F2, INPUT_MENU);
+#ifdef APPLY_FIXES
+					SaveManager::AddFixedBindings();
+#endif
 					SaveManager::SaveToFile(99, 0);
 					AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 				}
@@ -6493,6 +6577,7 @@ namespace Toy2
 
 		Renderer::DrawMenuTextScaled(160, 178, "AB to select, CD to change", 0, 1, 1536);
 		Renderer::DrawMenuTextScaled(160, 186, "jump:accept  cancel:go back", 0, 1, 1536);
+		const int32_t lastRow = 3;
 
 		if (GraphicsConfig::g_scrollDelay <= 0)
 		{
@@ -6506,10 +6591,10 @@ namespace Toy2
 			if ((InputManager::g_curButtonsPressed & INPUT_DOWN) != 0)
 			{
 				scrollIdx1 = GraphicsConfig::g_scrollerIdx;
-				GraphicsConfig::g_scrollerIdx = 3;
+				GraphicsConfig::g_scrollerIdx = lastRow;
 				scrollerWrap = scrollIdx1 + 1;
 
-				if (scrollerWrap <= 3)
+				if (scrollerWrap <= lastRow)
 					GraphicsConfig::g_scrollerIdx = scrollerWrap;
 
 				GraphicsConfig::g_scrollDelay = 15;
@@ -6855,11 +6940,48 @@ namespace Toy2
 				Renderer::DrawString(200, "insert controller", 0x80, 0x80, 0, 0);
 
 			int32_t selection = g_gameMenuScrollIdx;
-			colors[selection + 8] = pulseColor;
-			colors[selection + 4] = pulseColor;
-			colors[selection] = 0;
 
+#ifdef APPLY_FIXES
+			// The modern pages have a fifth row, past the end of colors
+			if (selection < 4)
+#endif
+			{
+				colors[selection + 8] = pulseColor;
+				colors[selection + 4] = pulseColor;
+				colors[selection] = 0;
+			}
+
+#ifdef APPLY_FIXES
 			if (g_pauseMenuType == MENU_MAIN)
+			{
+				uint8_t fifth = selection == 4 ? pulseColor : 128;
+
+				Renderer::DrawString(84, "pause menu", 0x80, 0x80, 0, 0);
+				Renderer::DrawString(96, "continue", (uint8_t)colors[8], (uint8_t)colors[4], (uint8_t)colors[0], 0);
+				Renderer::DrawString(104, "camera mode", (uint8_t)colors[9], (uint8_t)colors[5], (uint8_t)colors[1], 0);
+				Renderer::DrawString(112, "volume control", (uint8_t)colors[10], (uint8_t)colors[6], (uint8_t)colors[2], 0);
+				Renderer::DrawString(120, "modernization", (uint8_t)colors[11], (uint8_t)colors[7], (uint8_t)colors[3], 0);
+				Renderer::DrawString(128, "exit level", fifth, fifth, 0, 0);
+			}
+
+			if (g_pauseMenuType == MENU_MODERN)
+			{
+				char buffer[32];
+
+				Renderer::DrawString(84, "modernization", 0x80, 0x80, 0, 0);
+
+				for (int32_t row = 0; row < ModernSettings::ROW_COUNT; row++)
+				{
+					uint8_t shade = row == selection ? pulseColor : 128;
+					Renderer::DrawString(100 + 8 * row, (char*)ModernSettings::GetRowText(row, buffer, 1), shade, shade, 0, 0);
+				}
+			}
+
+			// The original four entry main page, replaced above
+			if (0)
+#else
+			if (g_pauseMenuType == MENU_MAIN)
+#endif
 			{
 				Renderer::DrawString(84, "pause menu", 0x80, 0x80, 0, 0);
 				Renderer::DrawString(96, "continue", (uint8_t)colors[8], (uint8_t)colors[4], (uint8_t)colors[0], 0);
@@ -6896,8 +7018,25 @@ namespace Toy2
 				Renderer::DrawString(108, "exit game", (uint8_t)colors[9], (uint8_t)colors[5], (uint8_t)colors[1], 0);
 			}
 
-			Renderer::DrawString(134, "jump to select", 0x80, 0x80, 0x80, 0);
-			Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, 0x41000, 128, 0, 0x80);
+#ifdef APPLY_FIXES
+			// The longer pages push the help text and the bottom of the box down
+			if (g_pauseMenuType == MENU_MODERN)
+			{
+				Renderer::DrawString(142, "left or right", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawString(150, "to change", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, 0x51000, 128, 0, 0x80);
+			}
+			else if (g_pauseMenuType == MENU_MAIN)
+			{
+				Renderer::DrawString(142, "jump to select", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, 0x49000, 128, 0, 0x80);
+			}
+			else
+#endif
+			{
+				Renderer::DrawString(134, "jump to select", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, 0x41000, 128, 0, 0x80);
+			}
 		}
 
 		// lives

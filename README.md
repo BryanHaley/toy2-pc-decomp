@@ -17,9 +17,11 @@
 - Python 3 (optional, for `build.py`)
 - An original **Toy Story 2 PC disc**, or an ISO of it. The game data is copyrighted and is never committed to this repository.
 
-## 1. Extract the game data
+## 1. Extract the game data (optional)
 
-Run `extract_assets.bat` with your disc drive or ISO. It copies only what the game needs into `game_data\`, which git ignores:
+You can skip this step: when `toy2.exe` starts without the game data, it asks for the disc, its `setup.exe` or an ISO and copies what it needs into its own folder.
+
+To build with the data already in place instead, run `extract_assets.bat` with your disc drive or ISO. It copies only what the game needs into `game_data\`, which git ignores:
 
 ```powershell
 .\extract_assets.bat G:\
@@ -43,7 +45,7 @@ An ISO is mounted and unmounted automatically. You do not need to run the origin
 python build.py
 ```
 
-That configures, builds, and launches the game. `--nl` skips the launch and `--bt Debug` picks another configuration. To use CMake directly:
+That configures, builds, and launches the game. `--nl` skips the launch, `--bt Debug` picks another configuration, and `--with-assets` copies the data from `game_data\` into `build\game` (off by default). To use CMake directly:
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A Win32
@@ -63,7 +65,8 @@ build\game\
   DDraw.dll, D3DImm.dll   dgVoodoo2
   dgVoodooCpl.exe         dgVoodoo2 control panel (resolution, filtering, windowed mode, ...)
   dgVoodoo.conf           from resources\dgVoodoo.conf
-  data\  audio\  rtlibs\  validate.tta   from game_data\
+  setup_wallpaper.jpg     from resources\, behind the game data setup screen
+  data\  audio\  rtlibs\  validate.tta   from game_data\, only with TOY2_WITH_GAME_DATA
 ```
 
 ### Graphics: dgVoodoo2
@@ -74,7 +77,9 @@ Modern Windows emulates old DirectDraw/Direct3D 6 poorly, so the game ships with
 | --- | --- | --- |
 | `TOY2_DOWNLOAD_DGVOODOO` | `ON` | Download the pinned dgVoodoo2 release at configure time |
 | `TOY2_DGVOODOO_DIR` | *(empty)* | Use a local dgVoodoo2 release folder instead of downloading one |
+| `TOY2_WITH_GAME_DATA` | `OFF` | Copy the disc data from `TOY2_GAME_DATA_DIR` into the game folder and the package zip |
 | `TOY2_GAME_DATA_DIR` | `game_data` | Where `extract_assets.bat` put the disc data |
+| `TOY2_PACKAGE_NAME` | `toy2-<git hash>` | Name of the package zip and its top level folder |
 | `TOY2_GAME_DIR` | `build/game` | Where the playable folder is assembled |
 
 To update dgVoodoo2, change `TOY2_DGVOODOO_VERSION` and `TOY2_DGVOODOO_SHA256` in `CMakeLists.txt`.
@@ -85,9 +90,25 @@ To update dgVoodoo2, change `TOY2_DGVOODOO_VERSION` and `TOY2_DGVOODOO_SHA256` i
 python build.py --nl --package
 ```
 
-Or `cmake --build build --config Release --target package_zip`. Either one writes `build\package\toy2-<git hash>.zip`. Players extract it anywhere and run `toy2.exe`; there is no installer.
+Or `cmake --build build --config Release --target package_zip`. Either one writes `build\package\toy2-<git hash>.zip`. Players extract it anywhere and run `toy2.exe`; there is no installer. The first time it starts, it asks for their disc, its `setup.exe` or an ISO and copies the game data.
 
-Packages are Release builds, which leave out the debug console and the version stamp in the top left of the screen (Debug and RelWithDebInfo builds show both). The zip is built from a clean copy, so saves and logs from your own test runs are left out, and so are PDBs. It contains the copyrighted game data, so share it only in ways that respect that.
+Packages are Release builds, which leave out the debug console and the version stamp in the top left of the screen (Debug and RelWithDebInfo builds show both). The zip is built from a clean copy, so saves and logs from your own test runs are left out, and so are PDBs.
+
+The zip leaves out the copyrighted game data, even if `build\game` has it. To include it, add `--with-assets` (or configure with `-DTOY2_WITH_GAME_DATA=ON`), and share that zip only in ways that respect the copyright.
+
+### Releases
+
+Pushing a version tag builds a package on GitHub Actions and publishes it as a GitHub release (`.github/workflows/release.yml`):
+
+```powershell
+git tag v1.0.0
+```
+
+```powershell
+git push origin v1.0.0
+```
+
+The tag must look like `v1.2.3`; anything after the third number is allowed, and a tag with a `-` in it (`v1.2.3-beta`) is marked as a pre-release. The release zip is `toy2-<tag>.zip` and never contains the game data.
 
 ## Portable mode
 

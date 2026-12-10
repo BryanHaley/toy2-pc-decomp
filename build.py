@@ -30,7 +30,7 @@ def track_process(command, custom_name=""):
 GENERATOR = "Visual Studio 17 2022"
 
 
-def configure(build_type):
+def configure(build_type, with_game_data=False):
     # Visual Studio generators find MSVC on their own, no developer prompt or vcvars needed.
     # -A Win32: the game is 32-bit only.
     track_process([
@@ -39,7 +39,8 @@ def configure(build_type):
         '-B', BUILD_FOLDER,
         '-G', GENERATOR,
         '-A', 'Win32',
-        f'-DCMAKE_BUILD_TYPE={build_type}'
+        f'-DCMAKE_BUILD_TYPE={build_type}',
+        f'-DTOY2_WITH_GAME_DATA={"ON" if with_game_data else "OFF"}'
     ])
 
 
@@ -48,10 +49,10 @@ def get_executable_path():
     return os.path.join(BUILD_FOLDER, "game", f"{PROJECT_NAME}.exe")
 
 
-def run_build(launch_app, build_type, package=False):
+def run_build(launch_app, build_type, package=False, with_game_data=False):
     print(f"[build]: Running build for {PROJECT_NAME} with type {build_type}")
 
-    configure(build_type)
+    configure(build_type, with_game_data)
     track_process(['cmake', '--build', BUILD_FOLDER, '--config', build_type, '--parallel'])
 
     if package:
@@ -108,6 +109,12 @@ def main():
     parser.add_argument("--nl", action="store_true", help="Don't launch the app after build")
     parser.add_argument("--cs", action="store_true", help="Check executable size after build")
     parser.add_argument("--package", action="store_true", help="Also build a zip of the playable game in build/package")
+    parser.add_argument(
+        "--with-assets",
+        action="store_true",
+        help="Copy the game data from game_data (see extract_assets.bat) into build/game and the zip. "
+             "Off by default: the game asks for the disc or an ISO when it starts"
+    )
 
     parser.add_argument(
         "--tools", 
@@ -138,7 +145,7 @@ def main():
     if args.cs:
         check_executable_size(build_test_type=args.bt)
     else:
-        run_build(launch_app=not args.nl, build_type=args.bt, package=args.package)
+        run_build(launch_app=not args.nl, build_type=args.bt, package=args.package, with_game_data=args.with_assets)
 
 
 if __name__ == "__main__":

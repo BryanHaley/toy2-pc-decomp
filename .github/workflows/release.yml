@@ -1,0 +1,63 @@
+name: Release
+
+# Pushing a version tag (v1.2.3, v1.2.3-beta, ...) builds a Release package and publishes it as a GitHub release.
+# The zip never has the game data: the game asks for the disc, its setup.exe or an ISO when it first starts.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish ${{ github.ref_name }}
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A Win32 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DTOY2_WITH_GAME_DATA=OFF `
+            "-DTOY2_PACKAGE_NAME=toy2-${{ github.ref_name }}"
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Package
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target package_zip
+
+          $zip = "build/package/toy2-${{ github.ref_name }}.zip"
+          if (-not (Test-Path $zip)) { throw "$zip was not created" }
+
+          # Make sure no game data slipped in
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          $entries = $archive.Entries | ForEach-Object FullName
+          $archive.Dispose()
+          $entries
+          if ($entries -match '/(data|audio|rtlibs)/|validate\.tta$') { throw "The package contains game data" }
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $arguments = @($tag, "build/package/toy2-$tag.zip", "--title", $tag, "--generate-notes", "--verify-tag")
+
+          # v1.2.3-beta and the like are marked as pre-releases
+          if ($tag -match '-') { $arguments += "--prerelease" }
+
+          gh release create @arguments

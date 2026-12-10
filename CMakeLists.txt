@@ -346,18 +346,23 @@ set_target_properties(toy2decomp PROPERTIES OUTPUT_NAME "toy2")
 #   dgVoodoo.conf            resources/dgVoodoo.conf
 #   setup_wallpaper.jpg      resources/setup_wallpaper.jpg, behind the game data setup screen
 #   data\                    HD data from the disc   \
-#   audio\, rtlibs\          CD data from the disc    > from TOY2_GAME_DATA_DIR, filled in by extract_assets.bat
-#   validate.tta             CD check file           /
+#   audio\, rtlibs\          CD data from the disc    > only with TOY2_WITH_GAME_DATA: from TOY2_GAME_DATA_DIR,
+#   validate.tta             CD check file           /  filled in by extract_assets.bat
+#
+# Without the game data, toy2.exe asks for the disc, its setup.exe or an ISO when it starts and copies the data itself.
 # ---------------------------------------------------------------------------------------------------------------------
 
 set(TOY2_GAME_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game_data" CACHE PATH "Game data extracted from the disc by extract_assets.bat")
 set(TOY2_GAME_DIR "${CMAKE_BINARY_DIR}/game" CACHE PATH "Where the playable game folder is assembled")
+option(TOY2_WITH_GAME_DATA "Copy the game data from TOY2_GAME_DATA_DIR into the game folder and the package zip" OFF)
 
 # Put the EXE straight into the game folder, without the per-config subfolder of multi-config generators
 set_target_properties(toy2decomp PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${TOY2_GAME_DIR}>")
 
 # Game data
-if(EXISTS "${TOY2_GAME_DATA_DIR}/data" AND EXISTS "${TOY2_GAME_DATA_DIR}/validate.tta")
+if(NOT TOY2_WITH_GAME_DATA)
+    message(STATUS "TOY2_WITH_GAME_DATA is off: toy2.exe will ask for the disc or an ISO when it starts")
+elseif(EXISTS "${TOY2_GAME_DATA_DIR}/data" AND EXISTS "${TOY2_GAME_DATA_DIR}/validate.tta")
     add_custom_target(toy2_game_data ALL
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${TOY2_GAME_DATA_DIR}/data" "${TOY2_GAME_DIR}/data"
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${TOY2_GAME_DATA_DIR}/audio" "${TOY2_GAME_DIR}/audio"
@@ -368,7 +373,7 @@ if(EXISTS "${TOY2_GAME_DATA_DIR}/data" AND EXISTS "${TOY2_GAME_DATA_DIR}/validat
     )
     add_dependencies(toy2decomp toy2_game_data)
 else()
-    message(STATUS "No game data in ${TOY2_GAME_DATA_DIR}: toy2.exe will ask for the disc or an ISO when it starts (or run extract_assets.bat, then re-run CMake).")
+    message(WARNING "TOY2_WITH_GAME_DATA is on but there is no game data in ${TOY2_GAME_DATA_DIR}: run extract_assets.bat, then re-run CMake")
 endif()
 
 # dgVoodoo2 (https://github.com/dege-diosg/dgVoodoo2) translates DirectDraw/Direct3D 6 to Direct3D 11.
@@ -439,12 +444,22 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/setup_wallpaper.jpg")
 endif()
 
 # Optional: a zip people can extract and play. Built from a clean copy, so saves/logs from test runs never end up in it.
-#   cmake --build build --config RelWithDebInfo --target package_zip
+# It has the game data only with TOY2_WITH_GAME_DATA. The release workflow sets TOY2_PACKAGE_NAME to toy2-<tag>.
+#   cmake --build build --config Release --target package_zip
+set(TOY2_PACKAGE_NAME "" CACHE STRING "Name of the package zip and its top level folder (default: toy2-<git hash>)")
+
+if(TOY2_PACKAGE_NAME)
+    set(toy2_package_name "${TOY2_PACKAGE_NAME}")
+else()
+    set(toy2_package_name "toy2-${TOY2_GIT_HASH}")
+endif()
+
 add_custom_target(package_zip
     COMMAND ${CMAKE_COMMAND}
         -DGAME_DIR=${TOY2_GAME_DIR}
         -DPACKAGE_DIR=${CMAKE_BINARY_DIR}/package
-        -DPACKAGE_NAME=toy2-${TOY2_GIT_HASH}
+        -DPACKAGE_NAME=${toy2_package_name}
+        -DWITH_GAME_DATA=${TOY2_WITH_GAME_DATA}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PackageZip.cmake
     DEPENDS toy2decomp
     COMMENT "Packaging the game into ${CMAKE_BINARY_DIR}/package"

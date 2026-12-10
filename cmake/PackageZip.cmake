@@ -2,6 +2,7 @@
 #   GAME_DIR      the assembled game folder (build/game)
 #   PACKAGE_DIR   where the zip is written
 #   PACKAGE_NAME  zip name and the top level folder inside it
+#   WITH_GAME_DATA  include the disc's data from GAME_DIR (TOY2_WITH_GAME_DATA, off by default)
 
 foreach(var GAME_DIR PACKAGE_DIR PACKAGE_NAME)
     if(NOT DEFINED ${var})
@@ -13,14 +14,19 @@ if(NOT EXISTS "${GAME_DIR}/toy2.exe")
     message(FATAL_ERROR "${GAME_DIR}/toy2.exe is missing. Build before packaging.")
 endif()
 
-# Without the disc's data the zip is just the game: it asks for the disc or an ISO when it starts
-set(with_game_data TRUE)
+# Without the disc's data the zip is just the game: it asks for the disc or an ISO when it starts. The data is left
+# out unless asked for, even when GAME_DIR has it from a local build or the setup screen.
+set(with_game_data FALSE)
 
-foreach(game_data validate.tta data audio rtlibs)
-    if(NOT EXISTS "${GAME_DIR}/${game_data}")
-        set(with_game_data FALSE)
-    endif()
-endforeach()
+if(WITH_GAME_DATA)
+    set(with_game_data TRUE)
+
+    foreach(game_data validate.tta data audio rtlibs)
+        if(NOT EXISTS "${GAME_DIR}/${game_data}")
+            message(FATAL_ERROR "WITH_GAME_DATA is on but ${GAME_DIR}/${game_data} is missing: run extract_assets.bat, then re-run CMake")
+        endif()
+    endforeach()
+endif()
 
 if(NOT EXISTS "${GAME_DIR}/DDraw.dll")
     message(WARNING "Packaging without dgVoodoo2, the game may not display correctly on Windows 10/11")
@@ -34,7 +40,7 @@ file(MAKE_DIRECTORY "${staging}")
 if(with_game_data)
     file(COPY "${GAME_DIR}/data" "${GAME_DIR}/audio" "${GAME_DIR}/rtlibs" "${GAME_DIR}/validate.tta" DESTINATION "${staging}")
 else()
-    message(STATUS "Packaging without the game data: the game will ask for the disc or an ISO")
+    message(STATUS "Packaging without the game data: the game will ask for the disc or an ISO when it starts")
 endif()
 
 foreach(file toy2.exe DDraw.dll D3DImm.dll dgVoodoo.conf dgVoodooCpl.exe setup_wallpaper.jpg)

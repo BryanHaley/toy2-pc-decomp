@@ -2113,6 +2113,14 @@ namespace Toy2
 			return result;
 		}
 
+#ifdef APPLY_FIXES
+		namespace Fps
+		{
+			int32_t GetPoleJumpYaw();
+			void OnPoleJump();
+		}
+#endif
+
 		// FUNCTION: TOY2 0x004354E0
 		int32_t HandlePoleClimb(Toy2::BuzzActor* buzz)
 		{
@@ -2304,6 +2312,13 @@ namespace Toy2
 
 				buzz->gravityVel = -1024;
 
+#ifdef APPLY_FIXES
+				// In first person the camera is in Buzz's head, so CalculateMaxTurnAngle can't tell where WASD points:
+				// jump the way the keys point from the view, or where Buzz looks, like leaving a ladder in Half-Life
+				if (FpsMovement::IsActive())
+					buzz->transform.angles.yaw = Fps::GetPoleJumpYaw();
+				else
+#endif
 				if ((InputManager::g_directionInputState & (DIR_UP | DIR_RIGHT | DIR_DOWN | DIR_LEFT)) != 0)
 				{
 					Camera::CalculateMaxTurnAngle((uint16_t)InputManager::g_directionInputState);
@@ -2322,6 +2337,10 @@ namespace Toy2
 				buzz->animState = 2;
 				buzz->facingAngle = buzz->transform.angles.yaw;
 
+#ifdef APPLY_FIXES
+				Fps::OnPoleJump();
+#endif
+
 				return 1;
 			}
 
@@ -2338,6 +2357,10 @@ namespace Toy2
 			buzz->supportGraceTimer = 0;
 			buzz->animState = 2;
 			buzz->facingAngle = buzz->transform.angles.yaw;
+
+#ifdef APPLY_FIXES
+			Fps::OnPoleJump();
+#endif
 
 			return 1;
 		}
@@ -3430,6 +3453,32 @@ namespace Toy2
 			int32_t g_prevSpinTimer;
 			int32_t g_floorNear;
 
+			// The way a jump off a pole goes in first person: where WASD points from the view, or the view itself
+			int32_t GetPoleJumpYaw()
+			{
+				int32_t direction = InputManager::g_directionInputState;
+				float forward = ((direction & DIR_UP) ? 1.0f : 0) - ((direction & DIR_DOWN) ? 1.0f : 0);
+				float side = ((direction & DIR_RIGHT) ? 1.0f : 0) - ((direction & DIR_LEFT) ? 1.0f : 0);
+				int32_t yaw = FpsMovement::g_viewYaw;
+
+				// Right is a quarter turn up from forward
+				if (forward || side)
+					yaw += (int32_t)floorf(atan2f(side, forward) * (4096.0f / 6.2831853f) + 0.5f);
+
+				return yaw & 0xFFF;
+			}
+
+			// Buzz jumped off a pole: the jump that did it doesn't also double jump, and pressing it again can
+			void OnPoleJump()
+			{
+				if (! FpsMovement::IsActive())
+					return;
+
+				g_jumpedSinceGround = 1;
+				FpsMovement::g_player.oldJump = 1;
+				FpsMovement::g_player.doubleJumped = 0;
+			}
+
 			const float UNITS = FpsMovement::UNITS;
 			const int32_t MAX_MOVE = 30000; // Buzz's collision takes 16 bit moves
 
@@ -4147,6 +4196,12 @@ namespace Toy2
 
 			if (ModernSettings::IsFpsMovement())
 				gunFlags = 0;
+#endif
+
+#ifdef APPLY_FIXES
+			// Set again by Fps::Drive if Half-Life moves Buzz this frame. Left set from an earlier frame, the poles,
+			// ziplines and the like that move him their own way had their velocity replaced by the old Half-Life one.
+			FpsMovement::g_driving = 0;
 #endif
 
 			TickGunFire(&buzzActor->transform);

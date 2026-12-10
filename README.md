@@ -156,7 +156,7 @@ FPS movement physics, with Half-Life's defaults (1 Half-Life unit is 192 Toy 2 u
 | friction / edgefriction / stopspeed | 4 / 2 / 100 | `sv_friction`, `edgefriction`, `sv_stopspeed` |
 | maxspeed / maxvelocity | 320 / 2000 | `sv_maxspeed`, `sv_maxvelocity` |
 | forwardspeed / sidespeed | 400 / 400 | `cl_forwardspeed`, `cl_sidespeed` |
-| jump height | 45 | Half-Life's fixed jump |
+| jump height | 100 | Toy 2's jump; Half-Life's is a fixed 45, too low for the stairs Buzz jumps |
 | double jump height | 142 | Toy 2's double jump |
 | physics fps | 100 | The rate the movement is stepped at |
 

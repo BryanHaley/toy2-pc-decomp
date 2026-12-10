@@ -21,7 +21,8 @@ namespace ModernSettings
 	};
 
 	const uint32_t SETTINGS_MAGIC_V1 = 0x4D444E31; // "MDN1": flags and sensitivity only
-	const uint32_t SETTINGS_MAGIC = 0x4D444E32;	   // "MDN2": with the physics
+	const uint32_t SETTINGS_MAGIC_V2 = 0x4D444E32; // "MDN2": with the physics, jump height defaulting to 45
+	const uint32_t SETTINGS_MAGIC = 0x4D444E33;	   // "MDN3": jump height defaulting to Toy 2's
 	const char* SETTINGS_FILE = "modern.cfg";
 
 	struct PhysicsDef
@@ -47,7 +48,8 @@ namespace ModernSettings
 		{ "maxvelocity", "maxvel", 2000, 100, 4000, 100, 500 },
 		{ "forwardspeed", "fwdspeed", 400, 0, 2000, 10, 50 },
 		{ "sidespeed", "sidespeed", 400, 0, 2000, 10, 50 },
-		{ "jump height", "jump", 45, 0, 500, 1, 10 },
+		// Toy 2's jump (-1536 a 60th of a second, less 64 each): Half-Life's 45 can't get Buzz up the stairs he jumps
+		{ "jump height", "jump", 100, 0, 500, 1, 10 },
 		{ "double jump height", "dbl jump", 142, 0, 1000, 1, 10 },
 		{ "physics fps", "fps", 100, 10, 1000, 1, 10 },
 	};
@@ -85,14 +87,18 @@ namespace ModernSettings
 			size_t size = fread(&loaded, 1, sizeof(loaded), file);
 			fclose(file);
 
-			if (size >= 12 && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V1))
+			if (size >= 12 && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V2 || loaded.magic == SETTINGS_MAGIC_V1))
 			{
 				g_settings.flags = loaded.flags;
 				g_settings.mouseSensitivity = loaded.mouseSensitivity;
 			}
 
-			if (size == sizeof(loaded) && loaded.magic == SETTINGS_MAGIC)
+			if (size == sizeof(loaded) && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V2))
 			{
+				// The old default jump height becomes the new one
+				if (loaded.magic == SETTINGS_MAGIC_V2 && loaded.physics[PHYS_JUMP_HEIGHT] == 45)
+					loaded.physics[PHYS_JUMP_HEIGHT] = g_physicsDefs[PHYS_JUMP_HEIGHT].defaultValue;
+
 				for (int32_t i = 0; i < PHYS_COUNT; i++)
 				{
 					float value = loaded.physics[i];

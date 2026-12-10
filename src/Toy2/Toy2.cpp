@@ -1,6 +1,7 @@
 #include "Toy2/Toy2.h"
 #include "Modern/ModernSettings.h"
 #include "Modern/FpsMovement.h"
+#include "Setup/GameDataSetup.h"
 #include "Toy2/D3DApp.h"
 #include "Logger.h"
 #include "FileUtils.h"
@@ -8398,6 +8399,13 @@ int32_t WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, char* cmdLine, int3
 	memset(&D3DApp::g_d3dAppI, 0, sizeof(D3DApp::g_d3dAppI));
 
 	D3DApp::g_no32bitColors = 1;
+
+#ifdef APPLY_FIXES
+	// Without the disc's data next to the exe, ask for the disc or an ISO and copy it (ValidateInstall would only say
+	// the game isn't installed)
+	if (! GameDataSetup::Run(hInstance))
+		return 0;
+#endif
 
 	FileUtils::ValidateInstall();
 

@@ -9,9 +9,16 @@ foreach(var GAME_DIR PACKAGE_DIR PACKAGE_NAME)
     endif()
 endforeach()
 
-foreach(required toy2.exe validate.tta data audio rtlibs)
-    if(NOT EXISTS "${GAME_DIR}/${required}")
-        message(FATAL_ERROR "${GAME_DIR}/${required} is missing. Run extract_assets.bat and rebuild before packaging.")
+if(NOT EXISTS "${GAME_DIR}/toy2.exe")
+    message(FATAL_ERROR "${GAME_DIR}/toy2.exe is missing. Build before packaging.")
+endif()
+
+# Without the disc's data the zip is just the game: it asks for the disc or an ISO when it starts
+set(with_game_data TRUE)
+
+foreach(game_data validate.tta data audio rtlibs)
+    if(NOT EXISTS "${GAME_DIR}/${game_data}")
+        set(with_game_data FALSE)
     endif()
 endforeach()
 
@@ -24,9 +31,13 @@ file(REMOVE_RECURSE "${staging}")
 file(MAKE_DIRECTORY "${staging}")
 
 # Only what the game needs: no PDBs, saves (Toy2NN.sav), toy2.cfg, toy2.log or toy2.err from local test runs
-file(COPY "${GAME_DIR}/data" "${GAME_DIR}/audio" "${GAME_DIR}/rtlibs" DESTINATION "${staging}")
+if(with_game_data)
+    file(COPY "${GAME_DIR}/data" "${GAME_DIR}/audio" "${GAME_DIR}/rtlibs" "${GAME_DIR}/validate.tta" DESTINATION "${staging}")
+else()
+    message(STATUS "Packaging without the game data: the game will ask for the disc or an ISO")
+endif()
 
-foreach(file toy2.exe validate.tta DDraw.dll D3DImm.dll dgVoodoo.conf dgVoodooCpl.exe)
+foreach(file toy2.exe DDraw.dll D3DImm.dll dgVoodoo.conf dgVoodooCpl.exe setup_wallpaper.jpg)
     if(EXISTS "${GAME_DIR}/${file}")
         file(COPY "${GAME_DIR}/${file}" DESTINATION "${staging}")
     endif()

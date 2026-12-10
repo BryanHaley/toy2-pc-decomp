@@ -257,6 +257,47 @@ set(TOY2_SOURCES
     src/Modern/FpsMovement.cpp
 )
 
+# Game data setup screen (not in the original game): shown when the disc's data isn't next to toy2.exe, it copies it
+# from the disc or an ISO. Dear ImGui with a software renderer, AirGuanZ's imgui-filebrowser and lib9660 for ISOs, all
+# git submodules. A library of its own, so it builds with standard C++ flags instead of the game's.
+set(TOY2_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/submodules/imgui")
+set(TOY2_FILEBROWSER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/submodules/imgui-filebrowser")
+set(TOY2_LIB9660_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/submodules/lib9660")
+
+foreach(submodule_file "${TOY2_IMGUI_DIR}/imgui.cpp" "${TOY2_FILEBROWSER_DIR}/imfilebrowser.h" "${TOY2_LIB9660_DIR}/lib9660.c")
+    if(NOT EXISTS "${submodule_file}")
+        message(FATAL_ERROR "${submodule_file} is missing. Run: git submodule update --init")
+    endif()
+endforeach()
+
+add_library(toy2setup STATIC
+    ${TOY2_IMGUI_DIR}/imgui.cpp
+    ${TOY2_IMGUI_DIR}/imgui_draw.cpp
+    ${TOY2_IMGUI_DIR}/imgui_tables.cpp
+    ${TOY2_IMGUI_DIR}/imgui_widgets.cpp
+    ${TOY2_IMGUI_DIR}/backends/imgui_impl_win32.cpp
+    ${TOY2_LIB9660_DIR}/lib9660.c
+
+    src/Setup/GameDataSetup.h
+    src/Setup/GameDataSetup.cpp
+    src/Setup/GameDataCopy.h
+    src/Setup/GameDataCopy.cpp
+    src/Setup/ImGuiSoftware.h
+    src/Setup/ImGuiSoftware.cpp
+)
+
+target_include_directories(toy2setup PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${TOY2_IMGUI_DIR}
+    ${TOY2_IMGUI_DIR}/backends
+    ${TOY2_FILEBROWSER_DIR}
+    ${TOY2_LIB9660_DIR}
+)
+
+target_compile_definitions(toy2setup PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(toy2setup PRIVATE /W3 /EHsc /utf-8 /MP $<$<COMPILE_LANGUAGE:C>:/std:c11>)
+target_link_libraries(toy2setup PUBLIC windowscodecs ole32 shell32)
+
 # Build the game
 add_executable(toy2decomp WIN32 
     ${TOY2_SOURCES}
@@ -284,6 +325,7 @@ target_link_libraries(toy2decomp PRIVATE
     dinput8 # only for the c_dfDIKeyboard/c_dfDIJoystick data formats, see src/Compat/DInputShim.cpp
     dsound
     amstrmid
+    toy2setup
 )
 
 set_target_properties(toy2decomp PROPERTIES OUTPUT_NAME "toy2")
@@ -298,6 +340,7 @@ set_target_properties(toy2decomp PROPERTIES OUTPUT_NAME "toy2")
 #   DDraw.dll, D3DImm.dll    dgVoodoo2 (DirectDraw/Direct3D 6 -> Direct3D 11), downloaded at configure time
 #   dgVoodooCpl.exe          dgVoodoo2 control panel
 #   dgVoodoo.conf            resources/dgVoodoo.conf
+#   setup_wallpaper.jpg      resources/setup_wallpaper.jpg, behind the game data setup screen
 #   data\                    HD data from the disc   \
 #   audio\, rtlibs\          CD data from the disc    > from TOY2_GAME_DATA_DIR, filled in by extract_assets.bat
 #   validate.tta             CD check file           /
@@ -321,7 +364,7 @@ if(EXISTS "${TOY2_GAME_DATA_DIR}/data" AND EXISTS "${TOY2_GAME_DATA_DIR}/validat
     )
     add_dependencies(toy2decomp toy2_game_data)
 else()
-    message(WARNING "No game data in ${TOY2_GAME_DATA_DIR}. Run extract_assets.bat with your Toy Story 2 disc or ISO, then re-run CMake.")
+    message(STATUS "No game data in ${TOY2_GAME_DATA_DIR}: toy2.exe will ask for the disc or an ISO when it starts (or run extract_assets.bat, then re-run CMake).")
 endif()
 
 # dgVoodoo2 (https://github.com/dege-diosg/dgVoodoo2) translates DirectDraw/Direct3D 6 to Direct3D 11.
@@ -381,6 +424,14 @@ if(TOY2_DGVOODOO_DLL_DIR)
 else()
     message(WARNING "dgVoodoo2 is not available, the game will use the system DirectDraw, which is unreliable on Windows 10/11. "
                     "Enable TOY2_DOWNLOAD_DGVOODOO or set TOY2_DGVOODOO_DIR to an extracted dgVoodoo2 release.")
+endif()
+
+# The game data setup screen's wallpaper, loaded from next to toy2.exe
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/setup_wallpaper.jpg")
+    add_custom_command(TARGET toy2decomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/resources/setup_wallpaper.jpg" "${TOY2_GAME_DIR}"
+        VERBATIM
+    )
 endif()
 
 # Optional: a zip people can extract and play. Built from a clean copy, so saves/logs from test runs never end up in it.

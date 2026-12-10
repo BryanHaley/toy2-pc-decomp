@@ -1,3 +1,9 @@
 [submodule "external/submodules/imgui"]
 	path = external/submodules/imgui
 	url = https://github.com/ocornut/imgui
+[submodule "external/submodules/imgui-filebrowser"]
+	path = external/submodules/imgui-filebrowser
+	url = https://github.com/AirGuanZ/imgui-filebrowser
+[submodule "external/submodules/lib9660"]
+	path = external/submodules/lib9660
+	url = https://github.com/erincandescent/lib9660

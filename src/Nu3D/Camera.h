@@ -4,8 +4,8 @@
 #include "Numerics.h"
 #include "Toy2/Actor.h"
 
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include <windows.h>
 
 namespace Nu3D

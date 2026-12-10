@@ -4,8 +4,8 @@
 #include "Numerics.h"
 #include "Nu3D/Creature.h"
 #include "Nu3D/Nu3D.h"
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include <windows.h>
 #include <stdio.h>
 

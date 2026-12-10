@@ -6,8 +6,8 @@
 #include "Nu3D/Primitive.h"
 #include "Nu3D/Material.h"
 #include "Renderer/Renderer.h"
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 
 namespace Renderer
 {

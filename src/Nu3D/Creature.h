@@ -3,8 +3,8 @@
 #include "Numerics.h"
 #include "Nu3D/Primitive.h"
 #include "Nu3D/Patch.h"
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include "Common.h"
 
 namespace Nu3D

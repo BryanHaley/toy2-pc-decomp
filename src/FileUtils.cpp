@@ -126,6 +126,25 @@ namespace FileUtils
 		g_cdPathRegValue[0] = '\0';
 		g_pathRegValue[0] = '\0';
 
+#ifdef APPLY_FIXES
+		// Portable install: everything lives next to toy2.exe. The HD data path is "<exe dir>\data\" and the
+		// CD path ("audio\", "rtlibs\", "validate.tta") is the exe folder itself. The original reads HKLM with
+		// KEY_ALL_ACCESS, which fails without admin rights on modern Windows, so the registry is never touched.
+		// Saves, toy2.cfg and toy2.log are opened relative to the working directory, so that is moved too.
+		DWORD exePathLength = GetModuleFileNameA(0, g_pathRegValue, sizeof(g_pathRegValue) - 1);
+		g_pathRegValue[exePathLength] = '\0';
+
+		char* lastSlash = strrchr(g_pathRegValue, '\\');
+
+		if (lastSlash)
+			lastSlash[1] = '\0';
+		else
+			strcpy(g_pathRegValue, ".\\");
+
+		strcpy(g_cdPathRegValue, g_pathRegValue);
+		SetCurrentDirectoryA(g_cdPathRegValue);
+		strcat(g_pathRegValue, "data\\");
+#else
 		if (! RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software", 0, KEY_ALL_ACCESS, &phkResult))
 		{
 			if (! RegOpenKeyExA(phkResult, "TravellersTalesToyStory2", 0, KEY_ALL_ACCESS, &keyHandle))
@@ -152,6 +171,7 @@ namespace FileUtils
 
 			RegCloseKey(phkResult);
 		}
+#endif
 
 		g_registryKeysRead = 1;
 

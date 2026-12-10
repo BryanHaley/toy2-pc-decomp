@@ -9,3 +9,5 @@ reccmp-build.yml
 
 *.md
 !README.md
+# Game data extracted from the disc (extract_assets.bat), never commit it
+game_data

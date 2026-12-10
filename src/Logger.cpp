@@ -3,9 +3,8 @@
 #include <cstdio>
 #include <cstdarg>
 
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
-#include <directx6/d3drm.h>
+#include <ddraw.h>
+#include <d3d.h>
 
 namespace Logger
 {

@@ -5,8 +5,8 @@
 #include "Toy2/D3DApp.h"
 #include "Toy2/Toy2.h"
 
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include <cstdio>
 #include <windows.h>
 

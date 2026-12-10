@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Common.h"
-#include <directx6/ddraw.h>
+#include <ddraw.h>
 
 namespace ModeSelect
 {

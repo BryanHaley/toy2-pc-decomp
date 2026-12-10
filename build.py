@@ -27,88 +27,51 @@ def track_process(command, custom_name=""):
         raise subprocess.CalledProcessError(proc.returncode, command)
 
 
-def set_environment():
-    vs6_bin = os.environ.get('VS6_BIN_PATH')
-    if not vs6_bin:
-        print("[set_environment]: VS6_BIN_PATH is not set", file=sys.stderr)
-        sys.exit(1)
-
-    vcvars_path = f"{vs6_bin}\\VCVARS32.bat"
-
-    # Run the batch file and capture the environment
-    result = subprocess.run(
-        f'"{vcvars_path}" && set',
-        shell=True,
-        capture_output=True,
-        text=True
-    )
-    
-    # Parse the environment variables from the output
-    env_vars = {}
-    for line in result.stdout.split('\n'):
-        if '=' in line:
-            key, value = line.split('=', 1)
-            env_vars[key] = value
-    
-    # Update os.environ
-    os.environ.update(env_vars)
-
-def copy_assets():
-    # Placeholder for asset copy logic
-    print("[build]: Assets have been copied to build folder.")
+GENERATOR = "Visual Studio 17 2022"
 
 
-def get_executable_name():
-    return f"{PROJECT_NAME}.exe" if os.name == 'nt' else f"./{PROJECT_NAME}"
-
-
-def run_build(launch_app, build_type):
-    print(f"[build]: Running build for {PROJECT_NAME} with type {build_type}")
-
-    # Set up VS6 environment
-    set_environment()
-
-    # Prepare build directory
-    os.makedirs(BUILD_FOLDER, exist_ok=True)
-    os.chdir(BUILD_FOLDER)
-
-    # Configure with CMake
+def configure(build_type):
+    # Visual Studio generators find MSVC on their own, no developer prompt or vcvars needed.
+    # -A Win32: the game is 32-bit only.
     track_process([
         'cmake',
-        '..',
-        '-G', 'NMake Makefiles',
+        '-S', '.',
+        '-B', BUILD_FOLDER,
+        '-G', GENERATOR,
+        '-A', 'Win32',
         f'-DCMAKE_BUILD_TYPE={build_type}'
     ])
 
-    # Build with NMake
-    track_process(['nmake'])
 
-    # Copy any assets
-    copy_assets()
+def get_executable_path():
+    # CMakeLists.txt assembles a playable folder (exe, dgVoodoo2, game data) in build/game
+    return os.path.join(BUILD_FOLDER, "game", f"{PROJECT_NAME}.exe")
 
-    # Launch application if requested
+
+def run_build(launch_app, build_type, package=False):
+    print(f"[build]: Running build for {PROJECT_NAME} with type {build_type}")
+
+    configure(build_type)
+    track_process(['cmake', '--build', BUILD_FOLDER, '--config', build_type, '--parallel'])
+
+    if package:
+        track_process(['cmake', '--build', BUILD_FOLDER, '--config', build_type, '--target', 'package_zip'])
+
     if launch_app:
-        exe_path = os.path.join(os.getcwd(), get_executable_name())
+        exe_path = os.path.abspath(get_executable_path())
         print(f"----------------- Starting {PROJECT_NAME} -----------------")
-        subprocess.run([exe_path])
+        subprocess.run([exe_path], cwd=os.path.dirname(exe_path))
 
 
 def check_executable_size(build_test_type):
-    exe_name = get_executable_name()
-    exe_path = os.path.join(BUILD_FOLDER, exe_name)
+    exe_path = get_executable_path()
 
     # Remove old executable
     if os.path.exists(exe_path):
         os.remove(exe_path)
 
-    # Save current directory to restore later
-    old_cwd = os.getcwd()
-
     # Run a fresh build
     run_build(launch_app=False, build_type=build_test_type)
-
-    # Restore working directory
-    os.chdir(old_cwd)
 
     # Measure size
     size_bytes = os.path.getsize(exe_path)
@@ -140,10 +103,11 @@ def build_tools(app, build_type):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=f"Build script for {PROJECT_NAME} using VS6 NMake."
+        description=f"Build script for {PROJECT_NAME} using CMake and Visual Studio 2022."
     )
     parser.add_argument("--nl", action="store_true", help="Don't launch the app after build")
     parser.add_argument("--cs", action="store_true", help="Check executable size after build")
+    parser.add_argument("--package", action="store_true", help="Also build a zip of the playable game in build/package")
 
     parser.add_argument(
         "--tools", 
@@ -160,6 +124,9 @@ def main():
 
     args = parser.parse_args()
 
+    # Paths are relative to the repository root
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
     if args.tools:
         build_tools(args.tools, args.bt)
         return
@@ -167,7 +134,7 @@ def main():
     if args.cs:
         check_executable_size(build_test_type=args.bt)
     else:
-        run_build(launch_app=not args.nl, build_type=args.bt)
+        run_build(launch_app=not args.nl, build_type=args.bt, package=args.package)
 
 
 if __name__ == "__main__":

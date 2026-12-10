@@ -5,8 +5,8 @@
 #include "Nu3D/Viewport.h"
 #include "Nu3D/Nu3D.h"
 #include "Renderer/Renderer.h"
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include <windows.h>
 
 namespace Renderer

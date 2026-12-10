@@ -7,7 +7,7 @@
 #include "Renderer/Renderer.h"
 #include "Toy2/Toy2.h"
 
-#include <directx6/ddraw.h>
+#include <ddraw.h>
 
 #include <AMSTREAM.H>
 #include <DDSTREAM.H>

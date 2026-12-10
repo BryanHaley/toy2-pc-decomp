@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Numerics.h"
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 #include "Common.h"
 
 namespace NGNLoader

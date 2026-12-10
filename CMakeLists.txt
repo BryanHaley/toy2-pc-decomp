@@ -1,10 +1,6 @@
-cmake_minimum_required(VERSION 3.20.0)
+cmake_minimum_required(VERSION 3.26.0)
 
 set(PROJECT_NAME "toy2decomp")
-
-set(CMAKE_CXX_STANDARD 98)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
 
 cmake_policy(SET CMP0091 NEW)
 
@@ -14,9 +10,17 @@ endif()
 
 project(${PROJECT_NAME} C CXX RC)
 
+# The game is 32-bit only (inline asm, DirectX 6 interfaces, pointer-sized struct layouts)
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "toy2 must be built as 32-bit x86. Use the 'Visual Studio 17 2022' generator with -A Win32, or an x86 developer prompt.")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/external/include)
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/external/include/directx6/media)
 
 # The git hash is shown on screen. Version.h is only rewritten when the hash changes, so it won't rebuild everything
 set(TOY2_GIT_HASH "unknown")
@@ -45,30 +49,8 @@ endif()
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/Version.h.in ${CMAKE_BINARY_DIR}/generated/Version.h @ONLY)
 include_directories(${CMAKE_BINARY_DIR}/generated)
 
-# VC6's single-threaded CRT is selected by /ML (LIBC) or /MLd (LIBCD).
-set(CMAKE_MSVC_RUNTIME_LIBRARY "")
-
-# C++ flags
-set(CMAKE_CXX_FLAGS "/W3 /GX /D \"WIN32\" /D \"_WINDOWS\"")
-set(CMAKE_CXX_FLAGS_DEBUG "/Gm /MLd /Zi /Od /D \"_DEBUG\"")
-set(CMAKE_CXX_FLAGS_RELEASE "/O2 /ML /D \"NDEBUG\"")
-set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "/Zi /ML /O2 /D \"NDEBUG\"")
-set(CMAKE_CXX_FLAGS_MINSIZEREL "/Os /ML /D \"NDEBUG\"")
-
-# EXE linker flags
-set(CMAKE_EXE_LINKER_FLAGS "/machine:I386 /NODEFAULTLIB:libcp.lib /FIXED:NO /INCREMENTAL:NO")
-set(CMAKE_EXE_LINKER_FLAGS_DEBUG "/incremental:yes /debug")
-set(CMAKE_EXE_LINKER_FLAGS_RELEASE "/incremental:no")
-set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "/incremental:no /debug")
-set(CMAKE_EXE_LINKER_FLAGS_MINSIZEREL "/incremental:no")
-
-# DLL linker flags
-set(CMAKE_SHARED_LINKER_FLAGS "/machine:I386")
-set(CMAKE_SHARED_LINKER_FLAGS_DEBUG "/incremental:yes /debug")
-set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "/incremental:no")
-set(CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO "/incremental:no /debug")
-set(CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL "/incremental:no")
-
+# Static CRT so the EXE runs without the VC++ redistributable installed
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # Toy2 Sources
 set(TOY2_SOURCES
@@ -268,6 +250,9 @@ set(TOY2_SOURCES
     # AudioManager
     src/AudioManager/AudioManager.cpp
     src/AudioManager/AudioManager.h
+
+    # Compat (modern Windows SDK glue, not in the original game)
+    src/Compat/DInputShim.cpp
 )
 
 # Build the game
@@ -276,14 +261,135 @@ add_executable(toy2decomp WIN32
     resources/toy2.rc
 )
 
-# Explicit SDK paths prevent fallback to the older libraries bundled with VC98.
+# DirectX 6 era headers and import libraries ship with the Windows 10/11 SDK
+target_compile_definitions(toy2decomp PRIVATE
+    DIRECT3D_VERSION=0x0600
+    DIRECTINPUT_VERSION=0x0600
+    DIRECTSOUND_VERSION=0x0600
+    _CRT_SECURE_NO_WARNINGS
+    _CRT_NONSTDC_NO_WARNINGS
+)
+
+target_compile_options(toy2decomp PRIVATE /W3 /EHsc /permissive /Zc:forScope- /MP)
+
+# The original is a fixed-base EXE that assumes it can't be relocated; ASLR/SAFESEH/DEP stay off to keep 1999-era behaviour
+target_link_options(toy2decomp PRIVATE /SAFESEH:NO /DYNAMICBASE:NO /LARGEADDRESSAWARE)
+
 target_link_libraries(toy2decomp PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/libs/directx6/ddraw.lib
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/libs/directx6/dxguid.lib
+    ddraw
+    dxguid
     winmm
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/libs/directx6/dinput.lib
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/libs/directx6/dsound.lib
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/libs/directx6/amstrmid.lib
+    dinput8 # only for the c_dfDIKeyboard/c_dfDIJoystick data formats, see src/Compat/DInputShim.cpp
+    dsound
+    amstrmid
 )
 
 set_target_properties(toy2decomp PROPERTIES OUTPUT_NAME "toy2")
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Playable game folder
+#
+# The game is portable: toy2.exe looks for everything in its own folder (see FileUtils::ValidateInstall), so the build
+# assembles a ready to run folder at ${TOY2_GAME_DIR}:
+#
+#   toy2.exe                 this build
+#   DDraw.dll, D3DImm.dll    dgVoodoo2 (DirectDraw/Direct3D 6 -> Direct3D 11), downloaded at configure time
+#   dgVoodooCpl.exe          dgVoodoo2 control panel
+#   dgVoodoo.conf            resources/dgVoodoo.conf
+#   data\                    HD data from the disc   \
+#   audio\, rtlibs\          CD data from the disc    > from TOY2_GAME_DATA_DIR, filled in by extract_assets.bat
+#   validate.tta             CD check file           /
+# ---------------------------------------------------------------------------------------------------------------------
+
+set(TOY2_GAME_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game_data" CACHE PATH "Game data extracted from the disc by extract_assets.bat")
+set(TOY2_GAME_DIR "${CMAKE_BINARY_DIR}/game" CACHE PATH "Where the playable game folder is assembled")
+
+# Put the EXE straight into the game folder, without the per-config subfolder of multi-config generators
+set_target_properties(toy2decomp PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${TOY2_GAME_DIR}>")
+
+# Game data
+if(EXISTS "${TOY2_GAME_DATA_DIR}/data" AND EXISTS "${TOY2_GAME_DATA_DIR}/validate.tta")
+    add_custom_target(toy2_game_data ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${TOY2_GAME_DATA_DIR}/data" "${TOY2_GAME_DIR}/data"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${TOY2_GAME_DATA_DIR}/audio" "${TOY2_GAME_DIR}/audio"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${TOY2_GAME_DATA_DIR}/rtlibs" "${TOY2_GAME_DIR}/rtlibs"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TOY2_GAME_DATA_DIR}/validate.tta" "${TOY2_GAME_DIR}/validate.tta"
+        COMMENT "Copying game data into ${TOY2_GAME_DIR}"
+        VERBATIM
+    )
+    add_dependencies(toy2decomp toy2_game_data)
+else()
+    message(WARNING "No game data in ${TOY2_GAME_DATA_DIR}. Run extract_assets.bat with your Toy Story 2 disc or ISO, then re-run CMake.")
+endif()
+
+# dgVoodoo2 (https://github.com/dege-diosg/dgVoodoo2) translates DirectDraw/Direct3D 6 to Direct3D 11.
+# A pinned release is downloaded at configure time and verified by hash. To use another copy, point
+# TOY2_DGVOODOO_DIR at an extracted release (MS/x86/DDraw.dll) or a flat folder with DDraw.dll and D3DImm.dll.
+set(TOY2_DGVOODOO_VERSION "2.87.6")
+set(TOY2_DGVOODOO_SHA256 "9afa493396feec7108f42a2d97661eef96bbaac5addf0dfb5cfbc3001cd76a0a")
+set(TOY2_DGVOODOO_DIR "" CACHE PATH "Optional local dgVoodoo2 release folder, used instead of downloading one")
+option(TOY2_DOWNLOAD_DGVOODOO "Download dgVoodoo2 ${TOY2_DGVOODOO_VERSION} when TOY2_DGVOODOO_DIR is not set" ON)
+
+if(NOT TOY2_DGVOODOO_DIR AND TOY2_DOWNLOAD_DGVOODOO)
+    string(REPLACE "." "_" dgvoodoo_file_version "${TOY2_DGVOODOO_VERSION}")
+    set(dgvoodoo_zip "${CMAKE_BINARY_DIR}/_deps/dgVoodoo${dgvoodoo_file_version}.zip")
+    set(TOY2_DGVOODOO_DIR "${CMAKE_BINARY_DIR}/_deps/dgvoodoo-${TOY2_DGVOODOO_VERSION}")
+
+    if(NOT EXISTS "${TOY2_DGVOODOO_DIR}/MS/x86/DDraw.dll")
+        message(STATUS "Downloading dgVoodoo2 ${TOY2_DGVOODOO_VERSION}")
+        file(DOWNLOAD
+            "https://github.com/dege-diosg/dgVoodoo2/releases/download/${TOY2_DGVOODOO_VERSION}/dgVoodoo${dgvoodoo_file_version}.zip"
+            "${dgvoodoo_zip}"
+            EXPECTED_HASH SHA256=${TOY2_DGVOODOO_SHA256}
+            TLS_VERIFY ON
+            STATUS download_status
+        )
+        list(GET download_status 0 download_code)
+
+        if(download_code EQUAL 0)
+            file(ARCHIVE_EXTRACT INPUT "${dgvoodoo_zip}" DESTINATION "${TOY2_DGVOODOO_DIR}")
+        else()
+            message(WARNING "Downloading dgVoodoo2 failed: ${download_status}")
+        endif()
+    endif()
+endif()
+
+set(TOY2_DGVOODOO_DLL_DIR "")
+foreach(candidate "${TOY2_DGVOODOO_DIR}/MS/x86" "${TOY2_DGVOODOO_DIR}")
+    if(TOY2_DGVOODOO_DIR AND NOT TOY2_DGVOODOO_DLL_DIR AND EXISTS "${candidate}/DDraw.dll" AND EXISTS "${candidate}/D3DImm.dll")
+        set(TOY2_DGVOODOO_DLL_DIR "${candidate}")
+    endif()
+endforeach()
+
+if(TOY2_DGVOODOO_DLL_DIR)
+    message(STATUS "Using dgVoodoo2 from ${TOY2_DGVOODOO_DLL_DIR}")
+
+    set(dgvoodoo_files "${TOY2_DGVOODOO_DLL_DIR}/DDraw.dll" "${TOY2_DGVOODOO_DLL_DIR}/D3DImm.dll")
+
+    # The control panel lets players change resolution, filtering, etc. without editing dgVoodoo.conf
+    if(EXISTS "${TOY2_DGVOODOO_DIR}/dgVoodooCpl.exe")
+        list(APPEND dgvoodoo_files "${TOY2_DGVOODOO_DIR}/dgVoodooCpl.exe")
+    endif()
+
+    add_custom_command(TARGET toy2decomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${dgvoodoo_files} "${TOY2_GAME_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/resources/dgVoodoo.conf" "${TOY2_GAME_DIR}"
+        VERBATIM
+    )
+else()
+    message(WARNING "dgVoodoo2 is not available, the game will use the system DirectDraw, which is unreliable on Windows 10/11. "
+                    "Enable TOY2_DOWNLOAD_DGVOODOO or set TOY2_DGVOODOO_DIR to an extracted dgVoodoo2 release.")
+endif()
+
+# Optional: a zip people can extract and play. Built from a clean copy, so saves/logs from test runs never end up in it.
+#   cmake --build build --config RelWithDebInfo --target package_zip
+add_custom_target(package_zip
+    COMMAND ${CMAKE_COMMAND}
+        -DGAME_DIR=${TOY2_GAME_DIR}
+        -DPACKAGE_DIR=${CMAKE_BINARY_DIR}/package
+        -DPACKAGE_NAME=toy2-${TOY2_GIT_HASH}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PackageZip.cmake
+    DEPENDS toy2decomp
+    COMMENT "Packaging the game into ${CMAKE_BINARY_DIR}/package"
+    VERBATIM
+)

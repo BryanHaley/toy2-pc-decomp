@@ -11,8 +11,8 @@
 #include "Nu3D/Creature.h"
 #include "Nu3D/BmpDataNode.h"
 
-#include <directx6/ddraw.h>
-#include <directx6/d3d.h>
+#include <ddraw.h>
+#include <d3d.h>
 
 namespace Nu3D
 {

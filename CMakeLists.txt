@@ -253,6 +253,8 @@ set(TOY2_SOURCES
 
     # Compat (modern Windows SDK glue, not in the original game)
     src/Compat/DInputShim.cpp
+    src/Compat/CrashHandler.cpp
+    src/Compat/CrashHandler.h
     src/Modern/ModernSettings.cpp
     src/Modern/FpsMovement.cpp
 )
@@ -311,6 +313,8 @@ target_compile_definitions(toy2decomp PRIVATE
     DIRECTSOUND_VERSION=0x0600
     _CRT_SECURE_NO_WARNINGS
     _CRT_NONSTDC_NO_WARNINGS
+    # The debug console and the version stamp in the top left: not in Release, what gets packaged
+    $<$<CONFIG:Debug,RelWithDebInfo>:TOY2_DEV_BUILD>
 )
 
 target_compile_options(toy2decomp PRIVATE /W3 /EHsc /permissive /Zc:forScope- /MP)

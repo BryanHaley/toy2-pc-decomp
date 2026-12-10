@@ -28,8 +28,12 @@ namespace Renderer
 		// GLOBAL: TOY2 0x005086FC
 		int32_t g_spriteBuffer2DCount = 2000;
 
+		// 2001, like g_spriteBuffer: the count starts at 2000 and Queue2DSprite takes the sprite at the count before
+		// lowering it, so the first one handed out each frame is the 2001st (the original's runs up to g_spriteBuffer at
+		// 0x009B2760, 2001 sprites on). With 2000 it was written past the end, over whatever global came next: in some
+		// builds the sprite buckets, which crashed on the title screen.
 		// GLOBAL: TOY2 0x00971F9C
-		Nu3D::Sprite g_spriteBuffer2D[2000];
+		Nu3D::Sprite g_spriteBuffer2D[2001];
 
 		// GLOBAL: TOY2 0x005087EC
 		WORD g_2DSpriteIndices[4] = { 0, 1, 2, 3 };

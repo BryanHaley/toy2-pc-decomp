@@ -118,11 +118,15 @@ def main():
     parser.add_argument(
         "--bt",
         choices=["Debug", "Release", "RelWithDebInfo", "MinSizeRel"],
-        default="RelWithDebInfo",
-        help="CMake build type (default: RelWithDebInfo)"
+        default=None,
+        help="CMake build type (default: RelWithDebInfo, or Release with --package)"
     )
 
     args = parser.parse_args()
+
+    # Packages are for players: Release has no debug console or version stamp
+    if args.bt is None:
+        args.bt = "Release" if args.package else "RelWithDebInfo"
 
     # Paths are relative to the repository root
     os.chdir(os.path.dirname(os.path.abspath(__file__)))

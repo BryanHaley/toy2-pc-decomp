@@ -85,9 +85,9 @@ To update dgVoodoo2, change `TOY2_DGVOODOO_VERSION` and `TOY2_DGVOODOO_SHA256` i
 python build.py --nl --package
 ```
 
-Or `cmake --build build --config RelWithDebInfo --target package_zip`. Either one writes `build\package\toy2-<git hash>.zip`. Players extract it anywhere and run `toy2.exe`; there is no installer.
+Or `cmake --build build --config Release --target package_zip`. Either one writes `build\package\toy2-<git hash>.zip`. Players extract it anywhere and run `toy2.exe`; there is no installer.
 
-The zip is built from a clean copy, so saves and logs from your own test runs are left out, and so are PDBs. It contains the copyrighted game data, so share it only in ways that respect that.
+Packages are Release builds, which leave out the debug console and the version stamp in the top left of the screen (Debug and RelWithDebInfo builds show both). The zip is built from a clean copy, so saves and logs from your own test runs are left out, and so are PDBs. It contains the copyrighted game data, so share it only in ways that respect that.
 
 ## Portable mode
 

@@ -2,6 +2,7 @@
 #include "Modern/ModernSettings.h"
 #include "Modern/FpsMovement.h"
 #include "Setup/GameDataSetup.h"
+#include "Compat/CrashHandler.h"
 #include "Toy2/D3DApp.h"
 #include "Logger.h"
 #include "FileUtils.h"
@@ -8391,6 +8392,12 @@ void AllocateConsole()
 int32_t WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, char* cmdLine, int32_t cmdShow)
 {
 #ifdef APPLY_FIXES
+	CrashHandler::Install();
+#endif
+
+#if defined(APPLY_FIXES) && defined(TOY2_DEV_BUILD)
+	// Development builds only (Debug, RelWithDebInfo): Release, what gets packaged, opens no console. toy2.log has the
+	// same output either way.
 	AllocateConsole();
 #endif
 

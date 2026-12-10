@@ -863,7 +863,8 @@ namespace Renderer
 	{
 		DrawingDevice::EndScene();
 
-#ifdef APPLY_FIXES
+#if defined(APPLY_FIXES) && defined(TOY2_DEV_BUILD)
+		// Development builds only (Debug, RelWithDebInfo): Release, what gets packaged, has no stamp
 		if (presentFrame && ! g_isSoftwareRendering)
 			ApplyFixes::DrawVersionStamp();
 #endif

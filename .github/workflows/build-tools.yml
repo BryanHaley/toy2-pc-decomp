@@ -16,7 +16,8 @@ on:
 jobs:
   build-tools:
     name: Build Toy2 Tools
-    runs-on: windows-latest
+    # Visual Studio 2022: windows-latest has moved to Visual Studio 18, whose standard library needs Clang 22 or newer
+    runs-on: windows-2022
 
     steps:
       - name: Checkout repo

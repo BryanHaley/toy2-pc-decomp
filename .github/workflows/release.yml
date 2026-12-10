@@ -13,7 +13,9 @@ permissions:
 jobs:
   release:
     name: Build and publish ${{ github.ref_name }}
-    runs-on: windows-latest
+    # Visual Studio 2022, which the project is built and tested with. windows-latest has moved to Visual Studio 18,
+    # whose headers clash with the VC6-era int8_t typedef in src/Common.h.
+    runs-on: windows-2022
 
     steps:
       - name: Checkout repo
@@ -24,7 +26,7 @@ jobs:
       - name: Configure
         shell: pwsh
         run: |
-          cmake -S . -B build -A Win32 `
+          cmake -S . -B build -G "Visual Studio 17 2022" -A Win32 `
             -DCMAKE_BUILD_TYPE=Release `
             -DTOY2_WITH_GAME_DATA=OFF `
             "-DTOY2_PACKAGE_NAME=toy2-${{ github.ref_name }}"

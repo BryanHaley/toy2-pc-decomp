@@ -1,5 +1,6 @@
 #include "Toy2/Toy2.h"
 #include "Modern/ModernSettings.h"
+#include "Modern/FpsMovement.h"
 #include "Toy2/D3DApp.h"
 #include "Logger.h"
 #include "FileUtils.h"
@@ -478,10 +479,11 @@ namespace Toy2
 	// GLOBAL: TOY2 0x005039BC
 #ifdef APPLY_FIXES
 	// Not in the original game: "modernization" in the main pause menu, and its own page
+	// (the modernization count follows the page it's on, see MenuLoop)
 	uint8_t g_scrollCountsPerMenu[6] = { 5, 2, 2, 2, 2, ModernSettings::ROW_COUNT };
 
-	// Left/right repeat for the sensitivity row
-	int32_t g_modernChangeDelay;
+	// Rows of the modernization pages shown at once; the physics page scrolls
+	const int32_t PAUSE_MODERN_VISIBLE_ROWS = 10;
 #else
 	uint8_t g_scrollCountsPerMenu[5] = { 4, 2, 2, 2, 2 };
 #endif
@@ -550,6 +552,10 @@ namespace Toy2
 
 			int16_t buttons = InputManager::g_curButtonsPressed;
 			int32_t closeMenu = 0;
+
+#ifdef APPLY_FIXES
+			g_scrollCountsPerMenu[MENU_MODERN] = (uint8_t)ModernSettings::GetRowCount(ModernSettings::g_pauseMenu.page);
+#endif
 
 			if ((InputManager::g_curButtonsPressed & 1) == 0 || (InputManager::g_prevButtonsPressed & 1) != 0)
 			{
@@ -633,7 +639,7 @@ namespace Toy2
 							AudioManager::PlaySoundEffect(61, 0);
 							g_pauseMenuType = MENU_MODERN;
 							g_gameMenuScrollIdx = 0;
-							g_modernChangeDelay = 0;
+							memset(&ModernSettings::g_pauseMenu, 0, sizeof(ModernSettings::g_pauseMenu));
 
 							break;
 						}
@@ -653,7 +659,17 @@ namespace Toy2
 
 #ifdef APPLY_FIXES
 					case MENU_MODERN:
-						// Changes apply (and save) as they're made, so jump and cancel both just go back
+						// Jump opens the physics page, cancel comes back from it
+						ModernSettings::g_pauseMenu.row = scrollIdx;
+
+						if (cancelPressed ? ModernSettings::Back(&ModernSettings::g_pauseMenu) : ModernSettings::Select(&ModernSettings::g_pauseMenu))
+						{
+							g_gameMenuScrollIdx = ModernSettings::g_pauseMenu.row;
+							AudioManager::PlaySoundEffect(61, 0);
+							break;
+						}
+
+						// Changes apply (and save) as they're made, so otherwise jump and cancel both just go back
 						g_pauseMenuType = MENU_MAIN;
 						g_gameMenuScrollIdx = 3;
 						AudioManager::PlaySoundEffect(62, 0);
@@ -848,32 +864,12 @@ namespace Toy2
 #ifdef APPLY_FIXES
 				else if (g_pauseMenuType == MENU_MODERN)
 				{
-					int16_t cur = InputManager::g_curButtonsPressed;
-					int16_t pressed = cur & ~InputManager::g_prevButtonsPressed;
-					int32_t direction = (cur & INPUT_RIGHT) != 0 ? 1 : -1;
-					int32_t changed = 0;
+					int32_t cur = InputManager::g_curButtonsPressed;
+					int32_t pressed = cur & ~InputManager::g_prevButtonsPressed;
 
-					if ((cur & (INPUT_LEFT | INPUT_RIGHT)) == 0)
-						g_modernChangeDelay = 0;
+					ModernSettings::g_pauseMenu.row = g_gameMenuScrollIdx;
 
-					if (g_modernChangeDelay > 0)
-						g_modernChangeDelay -= Renderer::g_frameDelta;
-
-					if (scrollIdx == ModernSettings::ROW_SENSITIVITY)
-					{
-						// Steps once per press, then repeats while held
-						if (g_modernChangeDelay <= 0 && (cur & (INPUT_LEFT | INPUT_RIGHT)) != 0)
-						{
-							changed = ModernSettings::ChangeRow(scrollIdx, direction);
-							g_modernChangeDelay = (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0 ? 20 : 6;
-						}
-					}
-					else if ((pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
-					{
-						changed = ModernSettings::ChangeRow(scrollIdx, direction);
-					}
-
-					if (changed)
+					if (ModernSettings::HandleLeftRight(&ModernSettings::g_pauseMenu, cur, pressed, Renderer::g_frameDelta))
 						AudioManager::PlaySoundEffect(61, 0);
 				}
 #endif
@@ -6203,7 +6199,12 @@ namespace Toy2
 	};
 
 	// GLOBAL: TOY2 0x00500E58
+#ifdef APPLY_FIXES
+	// Not in the original game: the controls past the 16 bit button state (see INPUT_EXT_*)
+	GameControl g_gameControls[19] = {
+#else
 	GameControl g_gameControls[14] = {
+#endif
 		{ 16, "up" },
 		{ 64, "down" },
 		{ 128, "left" },
@@ -6217,6 +6218,13 @@ namespace Toy2
 		{ 2048, "target lock" },
 		{ 8, "menu" },
 		{ 4096, "cancel" },
+#ifdef APPLY_FIXES
+		{ INPUT_EXT_JUMP2, "jump 2" },
+		{ INPUT_EXT_DOUBLE_JUMP, "double jump" },
+		{ INPUT_EXT_DUCK, "duck" },
+		{ INPUT_EXT_ZOOM_IN, "zoom in" },
+		{ INPUT_EXT_ZOOM_OUT, "zoom out" },
+#endif
 		{ 0, 0 },
 	};
 
@@ -6295,6 +6303,12 @@ namespace Toy2
 					{
 						Renderer::DrawMenuTextScaled(160, y, controlNameStr, 0, 0, 2048);
 					}
+#ifdef APPLY_FIXES
+					else if (controlName == -1)
+					{
+						Renderer::DrawMenuTextScaled(160, y, "none", 0, 0, 2048);
+					}
+#endif
 					else
 					{
 						id = control->id;
@@ -6827,6 +6841,11 @@ namespace Toy2
 		int32_t slotIcon;
 		int32_t flicker;
 
+#ifdef APPLY_FIXES
+		if (! g_isPaused)
+			FpsMovement::DrawHud();
+#endif
+
 		if ((InputManager::g_directionInputState & DIR_TARGET_LOCK) != 0)
 		{
 			g_hudWidgetTimers[0] = 90;
@@ -6967,13 +6986,19 @@ namespace Toy2
 			if (g_pauseMenuType == MENU_MODERN)
 			{
 				char buffer[32];
+				ModernSettings::MenuState* menu = &ModernSettings::g_pauseMenu;
+				int32_t count = ModernSettings::GetRowCount(menu->page);
 
-				Renderer::DrawString(84, "modernization", 0x80, 0x80, 0, 0);
+				menu->row = selection;
+				int32_t top = ModernSettings::ScrollToSelection(menu, PAUSE_MODERN_VISIBLE_ROWS);
 
-				for (int32_t row = 0; row < ModernSettings::ROW_COUNT; row++)
+				Renderer::DrawString(84, menu->page == ModernSettings::PAGE_PHYSICS ? "fps physics" : "modernization", 0x80, 0x80, 0, 0);
+
+				for (int32_t i = 0; i < PAUSE_MODERN_VISIBLE_ROWS && top + i < count; i++)
 				{
+					int32_t row = top + i;
 					uint8_t shade = row == selection ? pulseColor : 128;
-					Renderer::DrawString(100 + 8 * row, (char*)ModernSettings::GetRowText(row, buffer, 1), shade, shade, 0, 0);
+					Renderer::DrawString(100 + 8 * i, (char*)ModernSettings::GetRowText(menu->page, row, buffer, 1), shade, shade, 0, 0);
 				}
 			}
 
@@ -7022,9 +7047,16 @@ namespace Toy2
 			// The longer pages push the help text and the bottom of the box down
 			if (g_pauseMenuType == MENU_MODERN)
 			{
-				Renderer::DrawString(142, "left or right", 0x80, 0x80, 0x80, 0);
-				Renderer::DrawString(150, "to change", 0x80, 0x80, 0x80, 0);
-				Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, 0x51000, 128, 0, 0x80);
+				int32_t shown = ModernSettings::GetRowCount(ModernSettings::g_pauseMenu.page);
+
+				if (shown > PAUSE_MODERN_VISIBLE_ROWS)
+					shown = PAUSE_MODERN_VISIBLE_ROWS;
+
+				int32_t helpY = 100 + 8 * shown + 6;
+
+				Renderer::DrawString(helpY, "left or right", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawString(helpY + 8, "to change", 0x80, 0x80, 0x80, 0);
+				Renderer::DrawBlackBorderBox(0xA0, 0x51, 0xC0000, (helpY + 8 + 12 - 0x51) << 12, 128, 0, 0x80);
 			}
 			else if (g_pauseMenuType == MENU_MAIN)
 			{

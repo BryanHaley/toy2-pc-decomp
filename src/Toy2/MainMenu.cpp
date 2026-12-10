@@ -494,6 +494,9 @@ namespace Toy2
 						{
 							InputManager::g_prevButtonsPressed = InputManager::g_curButtonsPressed;
 							editing = 1;
+#ifdef APPLY_FIXES
+							ModernSettings::ResetOptionsMenu();
+#endif
 							AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 							soundAnimAcc = 0;
 							musicVolume = SaveManager::g_save0Data.musicVolume;
@@ -539,6 +542,12 @@ namespace Toy2
 					Nu3D::Camera::SetTint(0, 0, 0, 6);
 					AudioManager::PlayOneShotSoundGlobal(2, 4608, 80, 80);
 				}
+
+#ifdef APPLY_FIXES
+				// The modernization screen has a sub page: its jump and cancel come first
+				if (editing == 1 && scrollPos == g_unk4F6BD4[4] << 8)
+					ModernSettings::HandleOptionsSelectBack();
+#endif
 
 				if ((((InputManager::g_curButtonsPressed & INPUT_CANCEL) != 0 && (InputManager::g_prevButtonsPressed & INPUT_CANCEL) == 0) || childResult == 1)
 					&& editing == 1)

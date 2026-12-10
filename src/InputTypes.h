@@ -16,6 +16,14 @@ enum GameControlId
 	INPUT_SPIN = 0x2000,
 	INPUT_JUMP = 0x4000,
 	INPUT_FIRE = 0x8000,
+
+	// Not in the original game (APPLY_FIXES): controls past the 16 bits of the button state. Their bindings are kept in
+	// the same Toy2099.sav table (gameControlId is 32 bits); InputManager::g_extButtons holds their state.
+	INPUT_EXT_JUMP2 = 0x10000,		 // a second jump binding (presses jump), e.g. the mouse wheel for bunnyhopping
+	INPUT_EXT_DOUBLE_JUMP = 0x20000, // FPS movement with "separate double jump"
+	INPUT_EXT_DUCK = 0x40000,		 // FPS movement
+	INPUT_EXT_ZOOM_IN = 0x80000,	 // the modern camera
+	INPUT_EXT_ZOOM_OUT = 0x100000,
 };
 
 enum DirectionInputState
@@ -195,6 +203,8 @@ enum ToyInputCodes
 	TOY_INPUT_MOUSE_RIGHT = 0x501,
 	TOY_INPUT_MOUSE_MIDDLE = 0x502,
 	TOY_INPUT_MOUSE_4 = 0x503,
+	TOY_INPUT_MOUSE_WHEEL_UP = 0x504, // a press for each notch
+	TOY_INPUT_MOUSE_WHEEL_DOWN = 0x505,
 	TOY_INPUT_DIRECTIONPAD = 0x800,
 	TOY_INPUT_UNKNOWN = 0xFFFFFFFF,
 };

@@ -816,7 +816,34 @@ namespace Renderer
 	// FUNCTION: TOY2 0x004B2D50
 	int32_t BeginScene()
 	{
+#ifdef APPLY_FIXES
+		// The original skips the frame when the scene can't begin, and only restores lost surfaces after presenting
+		// one, so lost surfaces (the window losing focus, a display change) or a scene left open froze the picture
+		// for good while the game ran on. Close any open scene, restore the surfaces and try again.
+		HRESULT result = DrawingDevice::BeginScene();
+
+		if (result && ! g_isSoftwareRendering)
+		{
+			static HRESULT s_lastError;
+
+			if (result != s_lastError)
+			{
+				Logger::Log("BEGINSCENE : Failed (0x%08X), restoring.\n", (uint32_t)result);
+				s_lastError = result;
+			}
+
+			DrawingDevice::EndScene();
+			DrawingDevice::RestoreSurfaces();
+			result = DrawingDevice::BeginScene();
+
+			if (! result)
+				s_lastError = 0;
+		}
+
+		if (! result)
+#else
 		if (! DrawingDevice::BeginScene())
+#endif
 		{
 			Renderer::ApplyFogSettings();
 			Nu3D::Viewport::Reset();

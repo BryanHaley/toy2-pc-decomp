@@ -81,6 +81,7 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_F, INPUT_VISOR_TOGGLE);
 		AddInputEntry(TOY_INPUT_X, INPUT_SECRET_MENU);
 		AddInputEntry(TOY_INPUT_ESC, INPUT_MENU);
+		AddExtendedDefaults();
 #else
 		AddInputEntry(TOY_INPUT_CAPITALA, INPUT_UP);
 		AddInputEntry(TOY_INPUT_CAPITALB, INPUT_DOWN);
@@ -117,6 +118,28 @@ namespace SaveManager
 	}
 
 #ifdef APPLY_FIXES
+	// Double jump on Left Shift, apart from jump, so "separate double jump" keeps it off Space and the wheel
+	void AddDoubleJumpDefault()
+	{
+		if (GetInputCodeByControlId(INPUT_EXT_DOUBLE_JUMP) == -1 && GetControlSettingId(TOY_INPUT_LSHIFT) == -1)
+			AddInputEntry(TOY_INPUT_LSHIFT, INPUT_EXT_DOUBLE_JUMP);
+	}
+
+	// The controls added with FPS movement
+	void AddExtendedDefaults()
+	{
+		AddDoubleJumpDefault();
+
+		if (GetControlSettingId(TOY_INPUT_LCONTROL) == -1)
+			AddInputEntry(TOY_INPUT_LCONTROL, INPUT_EXT_DUCK);
+
+		if (GetControlSettingId(TOY_INPUT_MOUSE_WHEEL_UP) == -1)
+			AddInputEntry(TOY_INPUT_MOUSE_WHEEL_UP, INPUT_EXT_ZOOM_IN);
+
+		if (GetControlSettingId(TOY_INPUT_MOUSE_WHEEL_DOWN) == -1)
+			AddInputEntry(TOY_INPUT_MOUSE_WHEEL_DOWN, INPUT_EXT_ZOOM_OUT);
+	}
+
 	void AddFixedBindings()
 	{
 		// The control screen strips every Escape binding while it is open and only puts back Escape = cancel,
@@ -128,7 +151,30 @@ namespace SaveManager
 	void MigrateControls()
 	{
 		// Toy2099.sav files written before the modern defaults existed carry the original bindings
-		if (g_save99Data.unused1 != CONTROLS_VERSION_MODERN)
+		if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_1)
+		{
+			// Keep the player's bindings, add the new controls
+			AddExtendedDefaults();
+			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
+			SaveToFile(99, 0);
+		}
+		else if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_2)
+		{
+			// Space used to double jump as well as jump, which made "separate double jump" do nothing for it
+			for (int32_t i = 0; i < 38; i++)
+			{
+				if (g_save99Data.saveStructs[i].dInputCode == TOY_INPUT_SPACE && g_save99Data.saveStructs[i].gameControlId == INPUT_EXT_DOUBLE_JUMP)
+				{
+					g_save99Data.saveStructs[i].dInputCode = -1;
+					g_save99Data.saveStructs[i].gameControlId = 0;
+				}
+			}
+
+			AddDoubleJumpDefault();
+			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
+			SaveToFile(99, 0);
+		}
+		else if (g_save99Data.unused1 != CONTROLS_VERSION_MODERN)
 		{
 			Init();
 			SaveToFile(99, 0);

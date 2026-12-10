@@ -141,6 +141,18 @@ namespace InputManager
 	// Set by the menu loops: Enter (and keypad Enter) then also presses jump, which is how the menus select
 	int32_t g_enterSelects = 1;
 
+	// The INPUT_EXT_* controls, this update and the one before
+	int32_t g_extButtons;
+	int32_t g_prevExtButtons;
+
+	// Mouse wheel notches this update, for the controls bound to the wheel. Each notch is a separate press, which
+	// a held button state can't show, so jumping and zooming count them.
+	int32_t g_wheelRemainder;
+	int32_t g_wheelButtons; // the 16 bit buttons the wheel pressed this update (gameplay only)
+	int32_t g_wheelJumpPresses;
+	int32_t g_wheelDoubleJumpPresses;
+	int32_t g_wheelZoomSteps; // + zooms out
+
 	// Set around screens that run through the gameplay loop but are menus (the level selector)
 	int32_t g_enterSelectsInGame;
 #endif
@@ -197,6 +209,7 @@ namespace InputManager
 		{ "direction pad", 2048 },
 #ifdef APPLY_FIXES
 		{ "mouse left", 0x500 },  { "mouse right", 0x501 }, { "mouse middle", 0x502 }, { "mouse 4", 0x503 },
+		{ "wheel up", 0x504 },    { "wheel down", 0x505 },
 #endif
 		{ NULL, -1 }
 	};
@@ -329,6 +342,10 @@ namespace InputManager
 
 	void UpdateMouseState()
 	{
+		g_wheelButtons = 0;
+		g_wheelJumpPresses = 0;
+		g_wheelDoubleJumpPresses = 0;
+		g_wheelZoomSteps = 0;
 		g_mouseDeltaX = 0;
 		g_mouseDeltaY = 0;
 		g_mouseWheelDelta = 0;
@@ -405,14 +422,53 @@ namespace InputManager
 
 		g_mouseMiddleClicked = g_mouseButtonsDown[2] && ! wasMiddleDown;
 
+		// Whole notches (120 each); high resolution wheels send less at a time
+		g_wheelRemainder += g_mouseWheelDelta;
+		int32_t notches = g_wheelRemainder / 120;
+		g_wheelRemainder -= notches * 120;
+
 		int16_t buttons = g_buttonsPressed;
 
 		for (SaveManager::SaveControlMapping* mapping = SaveManager::g_save99Data.saveStructs; mapping < SaveManager::g_save99Data.unusedStructs; ++mapping)
 		{
+			int32_t id = mapping->gameControlId;
+
 			if (mapping->dInputCode >= TOY_INPUT_MOUSE_LEFT && mapping->dInputCode <= TOY_INPUT_MOUSE_4
 				&& g_mouseButtonsDown[mapping->dInputCode - TOY_INPUT_MOUSE_LEFT])
 			{
-				buttons |= (uint16_t)mapping->gameControlId;
+				buttons |= (uint16_t)id;
+				g_extButtons |= id & ~0xFFFF;
+			}
+
+			int32_t presses = 0;
+
+			if (mapping->dInputCode == TOY_INPUT_MOUSE_WHEEL_UP && notches > 0)
+				presses = notches;
+
+			if (mapping->dInputCode == TOY_INPUT_MOUSE_WHEEL_DOWN && notches < 0)
+				presses = -notches;
+
+			if (presses)
+			{
+				if (id == INPUT_JUMP || id == INPUT_EXT_JUMP2)
+					g_wheelJumpPresses += presses;
+				else if (id == INPUT_EXT_DOUBLE_JUMP)
+					g_wheelDoubleJumpPresses += presses;
+				else if (id == INPUT_EXT_ZOOM_IN)
+					g_wheelZoomSteps -= presses;
+				else if (id == INPUT_EXT_ZOOM_OUT)
+					g_wheelZoomSteps += presses;
+
+				// In play the wheel also holds its control for this update (not in menus, where jump selects)
+				if (! g_enterSelects)
+				{
+					int32_t held = id == INPUT_EXT_JUMP2 ? INPUT_JUMP : id;
+
+					// Only what nothing else holds, so a held key still reads as held
+					g_wheelButtons |= held & 0xFFFF & ~(uint16_t)buttons;
+					buttons |= (uint16_t)held;
+					g_extButtons |= held & ~0xFFFF;
+				}
 			}
 		}
 
@@ -438,6 +494,11 @@ namespace InputManager
 		int32_t hasDirectionalInput = 0;
 
 		g_buttonsPressed = 0;
+
+#ifdef APPLY_FIXES
+		g_prevExtButtons = g_extButtons;
+		g_extButtons = 0;
+#endif
 
 		g_joystickUnused1 = 0;
 		g_joystickUnused2 = 0;
@@ -479,6 +540,9 @@ namespace InputManager
 					if (keyPressed)
 					{
 						curButtonsPressed |= (uint16_t)(saveStructs->gameControlId);
+#ifdef APPLY_FIXES
+						g_extButtons |= saveStructs->gameControlId & ~0xFFFF;
+#endif
 						hasDirectionalInput = 1;
 						int32_t tempKeyPressed = keyPressed;
 						keyPressed = 0;
@@ -557,7 +621,12 @@ namespace InputManager
 #else
 				if (joystickMapping->dInputCode >= 0x400 && dInputCode < 0x41F && g_previousInputStates[dInputCode + 40])
 #endif
+				{
 					joystickButtons |= (uint16_t)(joystickMapping->gameControlId);
+#ifdef APPLY_FIXES
+					g_extButtons |= joystickMapping->gameControlId & ~0xFFFF;
+#endif
+				}
 
 				++joystickMapping;
 
@@ -646,6 +715,13 @@ namespace InputManager
 	{
 		g_prevButtonsPressed = g_curButtonsPressed;
 		UpdateInputState();
+
+#ifdef APPLY_FIXES
+		// The second jump binding presses jump
+		if (g_extButtons & INPUT_EXT_JUMP2)
+			g_buttonsPressed |= INPUT_JUMP;
+#endif
+
 		g_curButtonsPressed = g_buttonsPressed;
 	}
 
@@ -664,6 +740,12 @@ namespace InputManager
 			if (g_mouseButtonsDown[m])
 				return TOY_INPUT_MOUSE_LEFT + m;
 		}
+
+		if (g_mouseWheelDelta > 0)
+			return TOY_INPUT_MOUSE_WHEEL_UP;
+
+		if (g_mouseWheelDelta < 0)
+			return TOY_INPUT_MOUSE_WHEEL_DOWN;
 #endif
 
 		for (int32_t j = 0; j < 32; j++)

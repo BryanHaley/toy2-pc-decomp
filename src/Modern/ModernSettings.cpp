@@ -6,6 +6,7 @@
 	#include "Renderer/Renderer.h"
 	#include "Renderer/Sprite.h"
 	#include "AudioManager/AudioManager.h"
+	#include <math.h>
 	#include <stdio.h>
 	#include <string.h>
 
@@ -16,37 +17,90 @@ namespace ModernSettings
 		uint32_t magic;
 		uint32_t flags;
 		int32_t mouseSensitivity;
+		float physics[16];
 	};
 
-	const uint32_t SETTINGS_MAGIC = 0x4D444E31; // "MDN1"
+	const uint32_t SETTINGS_MAGIC_V1 = 0x4D444E31; // "MDN1": flags and sensitivity only
+	const uint32_t SETTINGS_MAGIC = 0x4D444E32;	   // "MDN2": with the physics
 	const char* SETTINGS_FILE = "modern.cfg";
+
+	struct PhysicsDef
+	{
+		const char* name;
+		const char* shortName; // fits the pause menu
+		float defaultValue;
+		float minValue;
+		float maxValue;
+		float step;
+		float bigStep; // once left/right has been held a while
+	};
+
+	const PhysicsDef g_physicsDefs[PHYS_COUNT] = {
+		{ "gravity", "gravity", 800, 0, 4000, 10, 100 },
+		{ "accelerate", "accel", 10, 0, 100, 1, 10 },
+		{ "airaccelerate", "airaccel", 10, 0, 1000, 1, 10 },
+		{ "friction", "friction", 4, 0, 20, 0.5f, 2 },
+		{ "edgefriction", "edgefric", 2, 0, 10, 0.5f, 1 },
+		{ "stopspeed", "stopspeed", 100, 0, 1000, 10, 50 },
+		{ "maxspeed", "maxspeed", 320, 0, 2000, 10, 50 },
+		// Buzz's collision takes 16 bit moves, which caps this
+		{ "maxvelocity", "maxvel", 2000, 100, 4000, 100, 500 },
+		{ "forwardspeed", "fwdspeed", 400, 0, 2000, 10, 50 },
+		{ "sidespeed", "sidespeed", 400, 0, 2000, 10, 50 },
+		{ "jump height", "jump", 45, 0, 500, 1, 10 },
+		{ "double jump height", "dbl jump", 142, 0, 1000, 1, 10 },
+		{ "physics fps", "fps", 100, 10, 1000, 1, 10 },
+	};
 
 	SettingsFile g_settings;
 	int32_t g_loaded;
 
-	// Options screen state
-	int32_t g_selectedRow;
+	MenuState g_optionsMenu;
+	MenuState g_pauseMenu;
+
+	// Options screen blink
 	int32_t g_flashState = 20;
 	int32_t g_scrollDelay;
-	int32_t g_changeDelay;
+
+	void ResetPhysics()
+	{
+		for (int32_t i = 0; i < PHYS_COUNT; i++)
+			g_settings.physics[i] = g_physicsDefs[i].defaultValue;
+	}
 
 	void Load()
 	{
 		g_loaded = 1;
 
+		memset(&g_settings, 0, sizeof(g_settings));
 		g_settings.magic = SETTINGS_MAGIC;
-		g_settings.flags = 0;
 		g_settings.mouseSensitivity = DEFAULT_SENSITIVITY;
+		ResetPhysics();
 
 		SettingsFile loaded;
 		FILE* file = fopen(SETTINGS_FILE, "rb");
 
 		if (file)
 		{
-			if (fread(&loaded, sizeof(loaded), 1, file) == 1 && loaded.magic == SETTINGS_MAGIC)
-				g_settings = loaded;
-
+			size_t size = fread(&loaded, 1, sizeof(loaded), file);
 			fclose(file);
+
+			if (size >= 12 && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V1))
+			{
+				g_settings.flags = loaded.flags;
+				g_settings.mouseSensitivity = loaded.mouseSensitivity;
+			}
+
+			if (size == sizeof(loaded) && loaded.magic == SETTINGS_MAGIC)
+			{
+				for (int32_t i = 0; i < PHYS_COUNT; i++)
+				{
+					float value = loaded.physics[i];
+
+					if (value >= g_physicsDefs[i].minValue && value <= g_physicsDefs[i].maxValue)
+						g_settings.physics[i] = value;
+				}
+			}
 		}
 
 		if (g_settings.mouseSensitivity < MIN_SENSITIVITY || g_settings.mouseSensitivity > MAX_SENSITIVITY)
@@ -55,6 +109,8 @@ namespace ModernSettings
 
 	void Save()
 	{
+		g_settings.magic = SETTINGS_MAGIC;
+
 		FILE* file = fopen(SETTINGS_FILE, "wb");
 
 		if (file)
@@ -82,86 +138,21 @@ namespace ModernSettings
 
 	int32_t IsCameraCollision() { return (Get()->flags & NO_CAMERA_COLLISION) == 0; }
 
-	const char* GetRowText(int32_t row, char* buffer, int32_t shortText)
-	{
-		SettingsFile* settings = Get();
+	int32_t IsFpsMovement() { return (Get()->flags & NO_FPS_MOVEMENT) == 0; }
 
-		if (shortText)
-		{
-			switch (row)
-			{
-				case ROW_THIRD_PERSON:
-					return (settings->flags & CLASSIC_THIRD_PERSON_CAMERA) ? "camera classic" : "camera modern";
-				case ROW_FIRST_PERSON:
-					return (settings->flags & CLASSIC_FIRST_PERSON_AIM) ? "aim classic" : "aim modern";
-				case ROW_SENSITIVITY:
-					sprintf(buffer, "sensitivity %d", settings->mouseSensitivity);
-					return buffer;
-				case ROW_RAW_INPUT:
-					return (settings->flags & CURSOR_MOUSE_INPUT) ? "raw input off" : "raw input on";
-				case ROW_CAMERA_COLLISION:
-					return (settings->flags & NO_CAMERA_COLLISION) ? "collision off" : "collision on";
-				default:
-					return "";
-			}
-		}
+	int32_t IsSeparateDoubleJump() { return (Get()->flags & SEPARATE_DOUBLE_JUMP) != 0; }
 
-		switch (row)
-		{
-			case ROW_THIRD_PERSON:
-				return (settings->flags & CLASSIC_THIRD_PERSON_CAMERA) ? "third person camera classic" : "third person camera modern";
-			case ROW_FIRST_PERSON:
-				return (settings->flags & CLASSIC_FIRST_PERSON_AIM) ? "first person aim classic" : "first person aim modern";
-			case ROW_SENSITIVITY:
-				sprintf(buffer, "mouse sensitivity %d", settings->mouseSensitivity);
-				return buffer;
-			case ROW_RAW_INPUT:
-				return (settings->flags & CURSOR_MOUSE_INPUT) ? "raw mouse input off" : "raw mouse input on";
-			case ROW_CAMERA_COLLISION:
-				return (settings->flags & NO_CAMERA_COLLISION) ? "camera collision off" : "camera collision on";
-			default:
-				return "";
-		}
-	}
+	int32_t IsAutoJump() { return (Get()->flags & NO_AUTO_JUMP) == 0; }
 
-	int32_t ChangeRow(int32_t row, int32_t direction)
-	{
-		SettingsFile* settings = Get();
-		uint32_t toggle = 0;
+	int32_t IsStartFirstPerson() { return (Get()->flags & START_FIRST_PERSON) != 0; }
 
-		switch (row)
-		{
-			case ROW_THIRD_PERSON:
-				toggle = CLASSIC_THIRD_PERSON_CAMERA;
-				break;
-			case ROW_FIRST_PERSON:
-				toggle = CLASSIC_FIRST_PERSON_AIM;
-				break;
-			case ROW_RAW_INPUT:
-				toggle = CURSOR_MOUSE_INPUT;
-				break;
-			case ROW_CAMERA_COLLISION:
-				toggle = NO_CAMERA_COLLISION;
-				break;
-			case ROW_SENSITIVITY:
-			{
-				int32_t value = settings->mouseSensitivity + direction;
+	int32_t IsSpeedometer() { return (Get()->flags & SPEEDOMETER) != 0; }
 
-				if (value < MIN_SENSITIVITY || value > MAX_SENSITIVITY)
-					return 0;
+	int32_t IsJumpspeed() { return (Get()->flags & JUMPSPEED) != 0; }
 
-				settings->mouseSensitivity = value;
-				Save();
-				return 1;
-			}
-			default:
-				return 0;
-		}
+	int32_t IsVisorReflection() { return (Get()->flags & HIDE_VISOR_REFLECTION) == 0; }
 
-		settings->flags ^= toggle;
-		Save();
-		return 1;
-	}
+	float GetPhysics(int32_t which) { return Get()->physics[which]; }
 
 	int32_t MouseToAngle(int32_t* remainder, int32_t mouseDelta, int32_t baseRate)
 	{
@@ -176,32 +167,357 @@ namespace ModernSettings
 		return whole;
 	}
 
-	void ShowMenu()
+	// "800", "0.5"
+	void FormatValue(char* buffer, float value)
+	{
+		if (fabsf(value - floorf(value + 0.5f)) < 0.001f)
+		{
+			sprintf(buffer, "%d", (int32_t)floorf(value + 0.5f));
+		}
+		else
+		{
+			sprintf(buffer, "%.2f", value);
+
+			char* end = buffer + strlen(buffer) - 1;
+
+			while (*end == '0')
+				*end-- = 0;
+		}
+	}
+
+	int32_t GetRowCount(int32_t page)
+	{
+		if (page == PAGE_PHYSICS)
+			return PHYS_COUNT + 1; // and "reset to defaults"
+
+		return ROW_COUNT;
+	}
+
+	const char* OnOff(uint32_t flag, int32_t setMeansOff) { return ((Get()->flags & flag) != 0) == (setMeansOff != 0) ? "off" : "on"; }
+
+	const char* GetRowText(int32_t page, int32_t row, char* buffer, int32_t shortText)
 	{
 		SettingsFile* settings = Get();
-		char buffer[32];
 
-		Renderer::DrawMenuText(46, (char*)"modernization settings", 0);
-
-		// The selected row blinks, like the graphics options
-		for (int32_t row = 0; row < ROW_COUNT; row++)
+		if (page == PAGE_PHYSICS)
 		{
-			if (row != g_selectedRow || g_flashState < 10)
-				Renderer::DrawMenuText(70 + 22 * row, (char*)GetRowText(row, buffer), 0);
+			if (row == PHYS_COUNT)
+				return shortText ? "reset" : "reset to defaults";
+
+			char value[16];
+			FormatValue(value, settings->physics[row]);
+			sprintf(buffer, "%s %s", shortText ? g_physicsDefs[row].shortName : g_physicsDefs[row].name, value);
+
+			return buffer;
 		}
 
-		Renderer::DrawMenuTextScaled(160, 184, "AB to select, CD to change", 0, 1, 1536);
-		Renderer::DrawMenuTextScaled(160, 192, "jump:accept  cancel:go back", 0, 1, 1536);
+		switch (row)
+		{
+			case ROW_THIRD_PERSON:
+				if (shortText)
+					return (settings->flags & CLASSIC_THIRD_PERSON_CAMERA) ? "camera classic" : "camera modern";
 
-		int32_t arrowY = 67 + 22 * g_selectedRow;
-		int32_t showLeft = g_selectedRow != ROW_SENSITIVITY || settings->mouseSensitivity > MIN_SENSITIVITY;
-		int32_t showRight = g_selectedRow != ROW_SENSITIVITY || settings->mouseSensitivity < MAX_SENSITIVITY;
+				return (settings->flags & CLASSIC_THIRD_PERSON_CAMERA) ? "third person camera classic" : "third person camera modern";
+
+			case ROW_FIRST_PERSON:
+				if (shortText)
+					return (settings->flags & CLASSIC_FIRST_PERSON_AIM) ? "aim classic" : "aim modern";
+
+				return (settings->flags & CLASSIC_FIRST_PERSON_AIM) ? "first person aim classic" : "first person aim modern";
+
+			case ROW_SENSITIVITY:
+				sprintf(buffer, shortText ? "sensitivity %d" : "mouse sensitivity %d", settings->mouseSensitivity);
+				return buffer;
+
+			case ROW_RAW_INPUT:
+				sprintf(buffer, shortText ? "raw input %s" : "raw mouse input %s", OnOff(CURSOR_MOUSE_INPUT, 1));
+				return buffer;
+
+			case ROW_CAMERA_COLLISION:
+				sprintf(buffer, shortText ? "collision %s" : "camera collision %s", OnOff(NO_CAMERA_COLLISION, 1));
+				return buffer;
+
+			case ROW_FPS_MOVEMENT:
+				sprintf(buffer, shortText ? "fps move %s" : "fps movement %s", OnOff(NO_FPS_MOVEMENT, 1));
+				return buffer;
+
+			case ROW_START_FIRST_PERSON:
+				sprintf(buffer, shortText ? "start in fps %s" : "start in first person %s", OnOff(START_FIRST_PERSON, 0));
+				return buffer;
+
+			case ROW_SEPARATE_DOUBLE_JUMP:
+				sprintf(buffer, shortText ? "sep dbljump %s" : "separate double jump %s", OnOff(SEPARATE_DOUBLE_JUMP, 0));
+				return buffer;
+
+			case ROW_AUTO_JUMP:
+				sprintf(buffer, "auto jump %s", OnOff(NO_AUTO_JUMP, 1));
+				return buffer;
+
+			case ROW_SPEEDOMETER:
+				sprintf(buffer, "speedometer %s", OnOff(SPEEDOMETER, 0));
+				return buffer;
+
+			case ROW_JUMPSPEED:
+				sprintf(buffer, "jumpspeed %s", OnOff(JUMPSPEED, 0));
+				return buffer;
+
+			case ROW_VISOR_REFLECTION:
+				sprintf(buffer, shortText ? "reflection %s" : "visor reflection %s", OnOff(HIDE_VISOR_REFLECTION, 1));
+				return buffer;
+
+			case ROW_PHYSICS:
+				return shortText ? "fps physics" : "fps movement physics";
+
+			default:
+				return "";
+		}
+	}
+
+	int32_t HasArrows(int32_t page, int32_t row, int32_t* left, int32_t* right)
+	{
+		SettingsFile* settings = Get();
+
+		*left = 1;
+		*right = 1;
+
+		if (page == PAGE_PHYSICS)
+		{
+			if (row == PHYS_COUNT)
+			{
+				*left = 0;
+				*right = 0;
+			}
+			else
+			{
+				*left = settings->physics[row] > g_physicsDefs[row].minValue;
+				*right = settings->physics[row] < g_physicsDefs[row].maxValue;
+			}
+		}
+		else if (row == ROW_SENSITIVITY)
+		{
+			*left = settings->mouseSensitivity > MIN_SENSITIVITY;
+			*right = settings->mouseSensitivity < MAX_SENSITIVITY;
+		}
+		else if (row == ROW_PHYSICS)
+		{
+			*left = 0;
+			*right = 0;
+		}
+
+		return *left || *right;
+	}
+
+	// Steps a value row (sensitivity, a physics value). Returns whether it changed.
+	int32_t StepValue(int32_t page, int32_t row, int32_t direction, int32_t big)
+	{
+		SettingsFile* settings = Get();
+
+		if (page == PAGE_PHYSICS)
+		{
+			if (row >= PHYS_COUNT)
+				return 0;
+
+			const PhysicsDef* def = &g_physicsDefs[row];
+			float value = settings->physics[row] + direction * (big ? def->bigStep : def->step);
+
+			if (value < def->minValue)
+				value = def->minValue;
+
+			if (value > def->maxValue)
+				value = def->maxValue;
+
+			if (value == settings->physics[row])
+				return 0;
+
+			settings->physics[row] = value;
+			return 1;
+		}
+
+		int32_t value = settings->mouseSensitivity + direction;
+
+		if (value < MIN_SENSITIVITY || value > MAX_SENSITIVITY)
+			return 0;
+
+		settings->mouseSensitivity = value;
+		return 1;
+	}
+
+	int32_t IsValueRow(int32_t page, int32_t row) { return page == PAGE_PHYSICS ? row < PHYS_COUNT : row == ROW_SENSITIVITY; }
+
+	int32_t HandleLeftRight(MenuState* menu, int32_t cur, int32_t pressed, int32_t frameDelta)
+	{
+		int32_t direction = (cur & INPUT_RIGHT) != 0 ? 1 : -1;
+		int32_t changed = 0;
+
+		if ((cur & (INPUT_LEFT | INPUT_RIGHT)) == 0)
+		{
+			menu->changeDelay = 0;
+			menu->repeats = 0;
+		}
+
+		if (menu->changeDelay > 0)
+			menu->changeDelay -= frameDelta;
+
+		if (IsValueRow(menu->page, menu->row))
+		{
+			// Steps once per press, then repeats while held, in bigger steps after a while
+			if (menu->changeDelay <= 0 && (cur & (INPUT_LEFT | INPUT_RIGHT)) != 0)
+			{
+				int32_t firstPress = (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0;
+
+				if (firstPress)
+					menu->repeats = 0;
+				else
+					++menu->repeats;
+
+				changed = StepValue(menu->page, menu->row, direction, menu->repeats > 12);
+				menu->changeDelay = firstPress ? 20 : 6;
+			}
+		}
+		else if (menu->page == PAGE_MAIN && (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
+		{
+			static const uint32_t toggles[ROW_COUNT] = {
+				CLASSIC_THIRD_PERSON_CAMERA, CLASSIC_FIRST_PERSON_AIM, 0, CURSOR_MOUSE_INPUT, NO_CAMERA_COLLISION, NO_FPS_MOVEMENT, START_FIRST_PERSON, SEPARATE_DOUBLE_JUMP, NO_AUTO_JUMP, SPEEDOMETER, JUMPSPEED, HIDE_VISOR_REFLECTION, 0,
+			};
+
+			if (toggles[menu->row])
+			{
+				Get()->flags ^= toggles[menu->row];
+				changed = 1;
+			}
+		}
+
+		if (changed)
+			Save();
+
+		return changed;
+	}
+
+	int32_t Select(MenuState* menu)
+	{
+		if (menu->page == PAGE_MAIN && menu->row == ROW_PHYSICS)
+		{
+			menu->page = PAGE_PHYSICS;
+			menu->row = 0;
+			menu->top = 0;
+			return 1;
+		}
+
+		if (menu->page == PAGE_PHYSICS && menu->row == PHYS_COUNT)
+		{
+			Get();
+			ResetPhysics();
+			Save();
+			return 1;
+		}
+
+		return 0;
+	}
+
+	int32_t Back(MenuState* menu)
+	{
+		if (menu->page != PAGE_PHYSICS)
+			return 0;
+
+		menu->page = PAGE_MAIN;
+		menu->row = ROW_PHYSICS;
+		menu->top = 0;
+		return 1;
+	}
+
+	int32_t ScrollToSelection(MenuState* menu, int32_t visibleRows)
+	{
+		int32_t count = GetRowCount(menu->page);
+
+		if (menu->row < menu->top)
+			menu->top = menu->row;
+
+		if (menu->row >= menu->top + visibleRows)
+			menu->top = menu->row - visibleRows + 1;
+
+		if (menu->top > count - visibleRows)
+			menu->top = count - visibleRows;
+
+		if (menu->top < 0)
+			menu->top = 0;
+
+		return menu->top;
+	}
+
+	void ResetOptionsMenu()
+	{
+		g_optionsMenu.page = PAGE_MAIN;
+		g_optionsMenu.top = 0;
+	}
+
+	int32_t HandleOptionsSelectBack()
+	{
+		int32_t cur = InputManager::g_curButtonsPressed;
+		int32_t pressed = cur & ~InputManager::g_prevButtonsPressed;
+		int32_t used = 0;
+
+		if ((pressed & INPUT_CANCEL) != 0)
+			used = Back(&g_optionsMenu);
+		else if ((pressed & INPUT_JUMP) != 0)
+			used = Select(&g_optionsMenu);
+
+		if (used)
+		{
+			AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
+
+			// The options menu around this screen mustn't see these presses
+			InputManager::g_prevButtonsPressed |= INPUT_JUMP | INPUT_CANCEL;
+		}
+
+		return used;
+	}
+
+	void ShowMenu()
+	{
+		const int32_t VISIBLE_ROWS = 6;
+		const int32_t ROW_SPACING = 19;
+		const int32_t FIRST_ROW_Y = 68;
+
+		MenuState* menu = &g_optionsMenu;
+		char buffer[32];
+		int32_t count = GetRowCount(menu->page);
+		int32_t top = ScrollToSelection(menu, VISIBLE_ROWS);
+
+		Renderer::DrawMenuText(46, (char*)(menu->page == PAGE_PHYSICS ? "fps movement physics" : "modernization settings"), 0);
+
+		// The selected row blinks, like the graphics options
+		for (int32_t i = 0; i < VISIBLE_ROWS && top + i < count; i++)
+		{
+			int32_t row = top + i;
+
+			if (row != menu->row || g_flashState < 10)
+				Renderer::DrawMenuText(FIRST_ROW_Y + ROW_SPACING * i, (char*)GetRowText(menu->page, row, buffer, 0), 0);
+		}
+
+		// More above / below, like the controller screen
+		if (g_flashState >= 10)
+		{
+			if (top > 0)
+				Renderer::Sprite::DrawScaledFixed(152, FIRST_ROW_Y - 12, 67, 45, 255, 255, 255, 255, 4096, 4096);
+
+			if (top + VISIBLE_ROWS < count)
+				Renderer::Sprite::DrawScaledFixed(152, FIRST_ROW_Y + ROW_SPACING * VISIBLE_ROWS - 4, 67, 46, 255, 255, 255, 255, 4096, 4096);
+		}
+
+		Renderer::DrawMenuTextScaled(160, 186, "AB to select, CD to change", 0, 1, 1536);
+		Renderer::DrawMenuTextScaled(160, 194, "jump:accept  cancel:go back", 0, 1, 1536);
+
+		int32_t showLeft;
+		int32_t showRight;
+		int32_t arrowY = FIRST_ROW_Y - 3 + ROW_SPACING * (menu->row - top);
+
+		HasArrows(menu->page, menu->row, &showLeft, &showRight);
 
 		if (showLeft)
-			Renderer::Sprite::DrawScaledFixed(40, arrowY, 56, 3, 255, 255, 255, 255, 2048, 2048);
+			Renderer::Sprite::DrawScaledFixed(30, arrowY, 56, 3, 255, 255, 255, 255, 2048, 2048);
 
 		if (showRight)
-			Renderer::Sprite::DrawScaledFixed(265, arrowY, 56, 2, 255, 255, 255, 255, 2048, 2048);
+			Renderer::Sprite::DrawScaledFixed(275, arrowY, 56, 2, 255, 255, 255, 255, 2048, 2048);
 
 		int32_t frameDelta = Renderer::g_frameDelta;
 		g_flashState -= frameDelta;
@@ -209,8 +525,8 @@ namespace ModernSettings
 		if (g_flashState < 0)
 			g_flashState += 20;
 
-		int16_t cur = InputManager::g_curButtonsPressed;
-		int16_t pressed = cur & ~InputManager::g_prevButtonsPressed;
+		int32_t cur = InputManager::g_curButtonsPressed;
+		int32_t pressed = cur & ~InputManager::g_prevButtonsPressed;
 
 		// Up and down repeat while held
 		if (g_scrollDelay > 0)
@@ -218,44 +534,21 @@ namespace ModernSettings
 
 		if (g_scrollDelay <= 0)
 		{
-			if ((cur & INPUT_UP) != 0 && g_selectedRow > 0)
+			if ((cur & INPUT_UP) != 0 && menu->row > 0)
 			{
-				--g_selectedRow;
+				--menu->row;
 				g_scrollDelay = 15;
 				AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 			}
-			else if ((cur & INPUT_DOWN) != 0 && g_selectedRow < ROW_COUNT - 1)
+			else if ((cur & INPUT_DOWN) != 0 && menu->row < count - 1)
 			{
-				++g_selectedRow;
+				++menu->row;
 				g_scrollDelay = 15;
 				AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 			}
 		}
 
-		if ((cur & (INPUT_LEFT | INPUT_RIGHT)) == 0)
-			g_changeDelay = 0;
-
-		if (g_changeDelay > 0)
-			g_changeDelay -= frameDelta;
-
-		int32_t direction = (cur & INPUT_RIGHT) != 0 ? 1 : -1;
-		int32_t changed = 0;
-
-		if (g_selectedRow == ROW_SENSITIVITY)
-		{
-			// Steps once per press, then repeats while held
-			if (g_changeDelay <= 0 && (cur & (INPUT_LEFT | INPUT_RIGHT)) != 0)
-			{
-				changed = ChangeRow(g_selectedRow, direction);
-				g_changeDelay = (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0 ? 20 : 6;
-			}
-		}
-		else if ((pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
-		{
-			changed = ChangeRow(g_selectedRow, direction);
-		}
-
-		if (changed)
+		if (HandleLeftRight(menu, cur, pressed, frameDelta))
 			AudioManager::PlayOneShotSoundGlobal(1, 4608, 80, 80);
 	}
 }

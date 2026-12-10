@@ -41,6 +41,9 @@ namespace Toy2
 		extern int16_t g_inCutscene;
 		extern int32_t g_cameraState;
 		extern int32_t g_freezeBuzz;
+#ifdef APPLY_FIXES
+		extern int32_t g_visorExited;
+#endif
 		extern int32_t g_cutsceneFrameTimer;
 		extern int32_t g_cutsceneTimer;
 		extern int32_t g_cameraBlendTimer;

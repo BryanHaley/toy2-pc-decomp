@@ -41,6 +41,12 @@ namespace InputManager
 	extern uint8_t g_mouseMiddleClicked;
 	extern int32_t g_enterSelects;
 	extern int32_t g_enterSelectsInGame;
+	extern int32_t g_extButtons;
+	extern int32_t g_prevExtButtons;
+	extern int32_t g_wheelButtons;
+	extern int32_t g_wheelJumpPresses;
+	extern int32_t g_wheelDoubleJumpPresses;
+	extern int32_t g_wheelZoomSteps;
 
 	// Raw Input motion and the wheel come through the window procedure
 	void HandleWindowMessage(uint32_t msg, uint32_t wParam, int32_t lParam);

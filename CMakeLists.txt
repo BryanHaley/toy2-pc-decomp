@@ -254,6 +254,7 @@ set(TOY2_SOURCES
     # Compat (modern Windows SDK glue, not in the original game)
     src/Compat/DInputShim.cpp
     src/Modern/ModernSettings.cpp
+    src/Modern/FpsMovement.cpp
 )
 
 # Build the game

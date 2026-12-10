@@ -1,5 +1,6 @@
 #include "Toy2/Camera.h"
 #include "Modern/ModernSettings.h"
+#include "Modern/FpsMovement.h"
 #include "Nu3D/Math.h"
 #include "InputManager.h"
 #include "Toy2/Toy2.h"
@@ -702,6 +703,9 @@ namespace Toy2
 		}
 
 #ifdef APPLY_FIXES
+		// Not in the original game: the visor closed the normal way (F, or Buzz dying), not by a cutscene
+		int32_t g_visorExited;
+
 		// Not in the original game: mouse aiming in the visor ("first person aim modern"). The mouse moves the aim directly (no turn velocity,
 		// acceleration or easing), the way a first person game reads it.
 		namespace VisorMouse
@@ -1340,6 +1344,12 @@ namespace Toy2
 			g_hudWidgetTimers[1] = 4;
 			g_hudWidgetTimers[2] = 4;
 
+#ifdef APPLY_FIXES
+			// The helmet glass (the one that turns with the view; the two lagging behind are the aim rings)
+			if (! ModernSettings::IsVisorReflection())
+				Nu3D::Link::SetScaleFromFixedOffsets(45, 0, 0, 0);
+			else
+#endif
 			Nu3D::Link::SetScaleFromFixedOffsets(45, 2048, 2048, 2048);
 			Nu3D::Link::SetScaleFromFixedOffsets(46, 2048, 2048, 2048);
 			Nu3D::Link::SetScaleFromFixedOffsets(47, 2048, 2048, 2048);
@@ -1428,6 +1438,9 @@ namespace Toy2
 				state->targetPos.x = posX;
 				state->unkShort6 = 0;
 				g_buzzActor.actorFlags |= Actor::ACTOR_CUTSCENE_MOVE;
+#ifdef APPLY_FIXES
+				g_visorExited = 1;
+#endif
 				g_cameraState = 0;
 				Nu3D::Link::SetScaleFromFixedOffsets(45, 0, 0, 0);
 				Nu3D::Link::SetScaleFromFixedOffsets(46, 0, 0, 0);
@@ -2089,7 +2102,7 @@ namespace Toy2
 			const int32_t DEFAULT_DISTANCE = 1200; // the original's g_buzzCameraDistance
 			const int32_t MIN_DISTANCE = 350;
 			const int32_t MAX_DISTANCE = 3000;
-			const int32_t WHEEL_STEP = 150;		 // per 120 units of wheel travel (one notch)
+			const int32_t WHEEL_STEP = 150;		 // per zoom step (a wheel notch)
 			const int32_t MIN_PITCH = -640;		 // camera below Buzz, looking up (~56 degrees)
 			const int32_t MAX_PITCH = 900;		 // camera above Buzz, looking down (~79 degrees)
 			const int32_t MOUSE_SENSITIVITY = 20; // 1/16ths of an angle unit (4096 per turn) per mouse count, at sensitivity 10
@@ -2128,7 +2141,14 @@ namespace Toy2
 				state->orbitYaw = (state->orbitYaw + yawTurn) & 0xFFF;
 				state->orbitPitch += pitchTurn;
 
-				ModernCamera::g_zoomDistance -= InputManager::g_mouseWheelDelta * ModernCamera::WHEEL_STEP / 120;
+				// The zoom controls: a step per wheel notch, or steadily while a key is held
+				ModernCamera::g_zoomDistance += InputManager::g_wheelZoomSteps * ModernCamera::WHEEL_STEP;
+
+				if (InputManager::g_extButtons & INPUT_EXT_ZOOM_IN)
+					ModernCamera::g_zoomDistance -= ModernCamera::WHEEL_STEP * frameDelta / 8;
+
+				if (InputManager::g_extButtons & INPUT_EXT_ZOOM_OUT)
+					ModernCamera::g_zoomDistance += ModernCamera::WHEEL_STEP * frameDelta / 8;
 
 				if (InputManager::g_mouseMiddleClicked)
 					ModernCamera::g_zoomDistance = ModernCamera::DEFAULT_DISTANCE;
@@ -2251,6 +2271,47 @@ namespace Toy2
 		}
 #endif
 
+#ifdef APPLY_FIXES
+		// The visor with FPS movement. The keys that aim in the visor move Buzz instead, and the view has its own yaw
+		// (FpsMovement::g_viewYaw), so a zipline or a pole turning Buzz doesn't turn the view. The eye height follows
+		// ducking.
+		void FpsVisorMode(Toy2::Camera::GameplayCameraState* state)
+		{
+			int32_t entering = g_cameraState == 3;
+			int16_t buzzYaw = g_buzzActor.transform.angles.yaw;
+			int16_t buzzFacing = g_buzzActor.facingAngle;
+			int32_t moveKeys = InputManager::g_directionInputState & (DIR_UP | DIR_RIGHT | DIR_DOWN | DIR_LEFT);
+
+			// The visor aims by turning Buzz
+			if (! entering)
+				g_buzzActor.transform.angles.yaw = FpsMovement::g_viewYaw & 0xFFF;
+
+			InputManager::g_directionInputState &= ~(DIR_UP | DIR_RIGHT | DIR_DOWN | DIR_LEFT);
+			VisorMode(state);
+			InputManager::g_directionInputState |= moveKeys;
+
+			FpsMovement::g_viewYaw = g_buzzActor.transform.angles.yaw & 0xFFF;
+
+			// Buzz's first person arm and body would sit still in front of the view while he spins, climbs, rides a
+			// zipline and the like
+			if (g_cameraState == 4 && Buzz::HidesFirstPersonBody())
+			{
+				Nu3D::Link::SetScaleFromFixedOffsets(46, 0, 0, 0);
+				Nu3D::Link::SetScaleFromFixedOffsets(47, 0, 0, 0);
+			}
+
+			// Toy 2's moves keep turning Buzz their own way
+			if (! entering && ! FpsMovement::g_driving)
+			{
+				g_buzzActor.transform.angles.yaw = buzzYaw;
+				g_buzzActor.facingAngle = buzzFacing;
+			}
+
+			if (g_cameraState == 4)
+				state->pos.y = g_buzzActor.transform.pos.y - (int32_t)(FpsMovement::GetEyeHeight(&FpsMovement::g_player) * FpsMovement::UNITS);
+		}
+#endif
+
 		// FUNCTION: TOY2 0x00405860
 		void UpdateActiveTransform()
 		{
@@ -2315,6 +2376,11 @@ namespace Toy2
 						g_cutsceneFrameTimer = 0;
 				}
 
+#ifdef APPLY_FIXES
+				if (g_cameraState && ModernSettings::IsFpsMovement())
+					FpsVisorMode(&g_gameplayCameraState);
+				else
+#endif
 				if (g_cameraState)
 					VisorMode(&g_gameplayCameraState);
 #ifdef APPLY_FIXES

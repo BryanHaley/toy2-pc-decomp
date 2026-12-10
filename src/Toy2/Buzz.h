@@ -92,6 +92,9 @@ namespace Toy2
 		void CheckParticleCollisions();
 		void Init(Toy2::BuzzActor* buzzActor, int32_t levelIndex);
 		void HandleGameplay(Toy2::BuzzActor* buzzActor);
+#ifdef APPLY_FIXES
+		int32_t HidesFirstPersonBody();
+#endif
 		void UpdateRespawnAnchor();
 		void UpdateContactEffects();
 		void ResetGravityBoots();

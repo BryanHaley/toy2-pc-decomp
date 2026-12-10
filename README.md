@@ -106,6 +106,10 @@ The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebou
 | --- | --- |
 | Move | W A S D (the arrow keys always work too) |
 | Jump | Space |
+| Double jump (FPS movement, with "separate double jump") | Left Shift |
+| Duck (FPS movement) | Left Ctrl |
+| Jump 2 (a second jump binding) | none |
+| Zoom in / out (modern camera) | Wheel up / wheel down |
 | Fire | Left mouse |
 | Spin attack | Right mouse |
 | Visor (first person) | F |
@@ -113,7 +117,7 @@ The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebou
 | Rotate camera | Delete / Page Down |
 | Pause | Escape |
 
-Control saves made with the original defaults are reset to these once. Enter selects in menus as well as Space (Enter doesn't jump in play).
+The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or down to **jump 2** (which takes it off zoom), and each notch is a separate press. Control saves made with the original defaults are reset to these once; saves from the earlier modern defaults keep their bindings, gain the new ones, and have double jump moved off Space. Enter selects in menus as well as Space (Enter doesn't jump in play).
 
 ### Modernization settings
 
@@ -121,11 +125,42 @@ Control saves made with the original defaults are reset to these once. Enter sel
 
 | Setting | Modern | Classic / off |
 | --- | --- | --- |
-| Third person camera | The mouse orbits the camera around Buzz, the wheel zooms, the middle button resets the zoom. W always moves away from the camera. | The original follow camera |
+| Third person camera | The mouse orbits the camera around Buzz, the zoom controls (the wheel) zoom, the middle button resets the zoom. W always moves away from the camera. | The original follow camera |
 | First person aim | In the visor the mouse aims directly, with no turn acceleration or easing. Moving the mouse drops a lock-on. | The original eased aim, keys or stick only |
 | Mouse sensitivity | 1 to 20, default 10. Applies to the camera and the visor. | |
 | Raw mouse input | Mouse motion from Raw Input: no pointer acceleration, unaffected by the Windows pointer speed | Motion from the Windows cursor, with pointer speed and "Enhance pointer precision" applied |
 | Camera collision | The modern camera moves in front of walls and floors, so it can't see outside the level | The camera passes through walls |
+| FPS movement | Buzz moves in the visor with Half-Life's player movement (below) | Buzz stands still in the visor, as in the original |
+| Start in first person | Off by default. On: levels start, and Buzz respawns, in the visor | |
+| Separate double jump | Off by default: with FPS movement, pressing jump again in the air double jumps. On: only the double jump control double jumps, so jump (or a wheel bound to jump 2) can bunnyhop without wasting it | |
+| Auto jump | On by default. With FPS movement, holding jump jumps again the moment Buzz lands (pogo jumping) | Off: jump has to be let go and pressed again, as in Half-Life |
+| Speedometer | Off by default. With FPS movement, the horizontal speed in Half-Life units at the bottom of the visor, like Bunnymod XT's `bxt_hud_speedometer` | |
+| Jumpspeed | Off by default. With FPS movement, the horizontal speed at the last takeoff, above the speedometer, flashing green when faster than the jump before and red when slower, like `bxt_hud_jumpspeed` | |
+| Visor reflection | The helmet glass is drawn over the visor view | Hidden: only the aim rings and crosshair |
+| FPS movement physics | A page of Half-Life's movement settings, in Half-Life units, with "reset to defaults" | |
+
+#### FPS movement
+
+With FPS movement on, the visor works like a Half-Life player: the mouse looks (this wants modern first person aim), WASD moves, jump jumps, duck ducks, and the visor opens in mid-air without stopping Buzz. The movement code is ported from Half-Life's `pm_shared.c` (`src/Modern/FpsMovement.cpp`): friction, edge friction, ground and air acceleration, the jump, ducking and swimming. Bunnyhopping, air strafing, wall strafing, surfing, sharking and ducktapping all come out of it. It always steps at a fixed rate (100 times a second by default, like `fps_max 100`), whatever frame rate the game runs at, so it behaves the same everywhere.
+
+Toy 2's own moves still work in the visor: the double jump (up to "double jump height" above where the jump left the ground), the spin, the ground slam, ziplines, poles, swinging, ledge grabs and pushing boxes (look at the box and walk into it). While one of them is moving Buzz the original code runs, and the Half-Life movement carries on from his velocity afterwards. Being hit no longer closes the visor (dying still does), and Buzz's first person arm and body aren't drawn while he's doing something he can't shoot during: spinning, climbing poles, riding ziplines, hanging from ledges, ground slams, pushing, swinging, rocket boots and slides.
+
+A cutscene that closes the visor (a tutorial block, someone talking, a token) opens it again when it's over.
+
+FPS movement physics, with Half-Life's defaults (1 Half-Life unit is 192 Toy 2 units, which puts the eyes 64 units up, as in Half-Life):
+
+| Setting | Default | |
+| --- | --- | --- |
+| gravity | 800 | `sv_gravity` |
+| accelerate / airaccelerate | 10 / 10 | `sv_accelerate`, `sv_airaccelerate` (airaccelerate is what air strafing gains from; water uses accelerate, as Half-Life does) |
+| friction / edgefriction / stopspeed | 4 / 2 / 100 | `sv_friction`, `edgefriction`, `sv_stopspeed` |
+| maxspeed / maxvelocity | 320 / 2000 | `sv_maxspeed`, `sv_maxvelocity` |
+| forwardspeed / sidespeed | 400 / 400 | `cl_forwardspeed`, `cl_sidespeed` |
+| jump height | 45 | Half-Life's fixed jump |
+| double jump height | 142 | Toy 2's double jump |
+| physics fps | 100 | The rate the movement is stepped at |
+
+Collision is still Buzz's (a sphere, not Half-Life's box), so edges and corners feel a little different, ducking lowers the view but doesn't make Buzz shorter, and there is no jumping out of water onto a ledge.
 
 While the game has focus the cursor is hidden and kept inside the window.
 

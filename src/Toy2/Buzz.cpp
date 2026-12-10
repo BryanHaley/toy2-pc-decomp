@@ -18,6 +18,8 @@
 #include "CharacterLoader.h"
 #include "InputManager.h"
 #include "Random.h"
+#include "Modern/ModernSettings.h"
+#include "Modern/FpsMovement.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -172,6 +174,13 @@ namespace Toy2
 		// GLOBAL: TOY2 0x0053C674
 		int32_t g_unk53C674;
 
+#ifdef APPLY_FIXES
+		// Not in the original game: open the visor as soon as Buzz is free to, after a cutscene closed it or at the
+		// start of a level with "start in first person"
+		int32_t g_wantVisor;
+		int32_t g_prevCameraState;
+#endif
+
 		// GLOBAL: TOY2 0x0053C61C
 		int32_t g_unk53C61C;
 
@@ -290,6 +299,11 @@ namespace Toy2
 			g_hudWidgetTimers[0] = 180;
 			g_hudWidgetPositions[0] = 1024;
 			ResetBuzzState();
+
+#ifdef APPLY_FIXES
+			g_wantVisor = ModernSettings::IsStartFirstPerson();
+			g_prevCameraState = 0;
+#endif
 		}
 
 		// FUNCTION: TOY2 0x004011D0
@@ -752,7 +766,12 @@ namespace Toy2
 			if (g_buzzActor.health < 0 || (Camera::g_inCutscene & 1) != 0)
 				return;
 
+#ifdef APPLY_FIXES
+			// With FPS movement Buzz stays in the visor when he's hit
+			if (Camera::g_cameraState && ! ModernSettings::IsFpsMovement())
+#else
 			if (Camera::g_cameraState)
+#endif
 				Camera::g_cameraState = 5;
 
 			if ((hitType & 1) != 0)
@@ -3394,6 +3413,329 @@ namespace Toy2
 			}
 		}
 
+#ifdef APPLY_FIXES
+		// Not in the original game: FPS movement, Half-Life's player movement while in the visor (see
+		// Modern/FpsMovement.h). Half-Life drives Buzz on the frames nothing of Toy 2's is moving him; ziplines, poles,
+		// swinging, ledges, the ground slam, boots, slides, knockback and the like run the original code, and the
+		// Half-Life velocity carries on from wherever they leave him.
+		namespace Fps
+		{
+			int32_t g_wasActive;
+			int32_t g_written[3];  // Buzz's velocity as this left it, to notice anything else changing it
+			int32_t g_intended[3]; // the move asked of the collision this frame
+			int32_t g_stick;	   // and the part of it that only holds Buzz to the ground
+			int32_t g_jumpedSinceGround;
+			int32_t g_floorUp; // the floor under Buzz after the last collision: how much it faces up (16384 flat)
+			int32_t g_spinHideTimer;
+			int32_t g_prevSpinTimer;
+			int32_t g_floorNear;
+
+			const float UNITS = FpsMovement::UNITS;
+			const int32_t MAX_MOVE = 30000; // Buzz's collision takes 16 bit moves
+
+			void SaveFloor(Toy2::BuzzActor* buzzActor)
+			{
+				g_floorUp = -Collision::g_floorSlope.y;
+				g_floorNear = abs(buzzActor->floorYPos - buzzActor->transform.pos.y) < 4096;
+			}
+
+			// Half-Life's edgefriction test: no ground within 34 units below a point 16 units ahead
+			int32_t IsOnEdge(Toy2::BuzzActor* buzzActor, FpsMovement::Player* player)
+			{
+				float speed = sqrtf(player->velocity[0] * player->velocity[0] + player->velocity[1] * player->velocity[1]);
+
+				if (speed < 1)
+					return 0;
+
+				Vector3I16 savedSlope = Collision::g_floorSlope;
+				Transform probe = buzzActor->transform;
+
+				probe.pos.x += (int32_t)(player->velocity[0] / speed * 16 * UNITS);
+				probe.pos.z += (int32_t)(player->velocity[1] / speed * 16 * UNITS);
+				probe.pos.y -= 1024;
+
+				int32_t groundY = Nu3D::Collision::GetGroundHeight(&probe, 0);
+
+				Collision::g_floorSlope = savedSlope;
+
+				return groundY - buzzActor->transform.pos.y > (int32_t)(34 * UNITS);
+			}
+
+			int32_t GetWaterLevel(Toy2::BuzzActor* buzzActor, FpsMovement::Player* player)
+			{
+				if (g_currentFluidType != 1)
+					return 0;
+
+				// y grows downwards: under the surface is below g_underwaterYLevel
+				int32_t feet = buzzActor->transform.pos.y;
+
+				if (feet <= g_underwaterYLevel)
+					return 0;
+
+				if (feet - (int32_t)((player->ducking ? 18 : 36) * UNITS) <= g_underwaterYLevel)
+					return 1;
+
+				if (feet - (int32_t)(FpsMovement::GetEyeHeight(player) * UNITS) <= g_underwaterYLevel)
+					return 2;
+
+				return 3;
+			}
+
+			// Returns 1 when Half-Life moved Buzz this frame
+			int32_t Drive(Toy2::BuzzActor* buzzActor, int32_t frameDelta)
+			{
+				FpsMovement::Player* player = &FpsMovement::g_player;
+				int32_t actorFlags = buzzActor->actorFlags;
+
+				FpsMovement::g_driving = 0;
+
+				if (! FpsMovement::IsActive())
+					return 0;
+
+				// Toy 2's own movement for these: boots, slides, the stop after a push, knockback, lava and the like
+				if (g_gravityBootsDuration || g_rocketBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0
+					|| ((actorFlags & 0x100) != 0 && g_currentFluidType >= 2))
+					return 0;
+
+				int32_t direction = InputManager::g_directionInputState;
+				int32_t jumpHeld = (direction & DIR_CAM_FLAG2) != 0 && (InputManager::g_wheelButtons & INPUT_JUMP) == 0;
+
+				if (! g_wasActive)
+				{
+					memset(player, 0, sizeof(*player));
+					player->viewOffset = 28;
+					player->oldJump = jumpHeld; // a jump held into the visor doesn't jump
+					FpsMovement::SetVelocityFromWorld(player, buzzActor->velX, buzzActor->gravityVel, buzzActor->velForward);
+					g_jumpedSinceGround = buzzActor->jumpState != 0;
+				}
+				else if (buzzActor->velX != g_written[0] || buzzActor->gravityVel != g_written[1] || buzzActor->velForward != g_written[2])
+				{
+					// Something else moved Buzz: a spring, a hit, the spin...
+					FpsMovement::SetVelocityFromWorld(player, buzzActor->velX, buzzActor->gravityVel, buzzActor->velForward);
+				}
+
+				FpsMovement::g_driving = 1;
+
+				FpsMovement::Environment environment;
+				int32_t floorTooSteep = g_floorNear && g_floorUp < (int32_t)(0.7f * 16384);
+
+				environment.onGround = buzzActor->collisionFlags && ! floorTooSteep && player->velocity[2] <= 180;
+				environment.onEdge = environment.onGround && IsOnEdge(buzzActor, player);
+				environment.waterLevel = GetWaterLevel(buzzActor, player);
+
+				if (environment.onGround)
+				{
+					g_jumpedSinceGround = 0;
+					buzzActor->jumpState = 0;
+				}
+
+				environment.canDoubleJump = g_jumpedSinceGround && g_unk53C83C >= 0 && buzzActor->inhibitMovementTimer <= 0 && g_unk53C838 >= 0;
+				environment.risenSinceTakeoff = (g_unk53C674 - buzzActor->transform.pos.y) / UNITS;
+
+				FpsMovement::Command command;
+				float forwardSpeed = ModernSettings::GetPhysics(ModernSettings::PHYS_FORWARDSPEED);
+				float sideSpeed = ModernSettings::GetPhysics(ModernSettings::PHYS_SIDESPEED);
+				int32_t noInput = Camera::g_freezeBuzz || (actorFlags & 6) != 0;
+
+				memset(&command, 0, sizeof(command));
+
+				if (! noInput)
+				{
+					command.forwardMove = ((direction & DIR_UP) ? forwardSpeed : 0) - ((direction & DIR_DOWN) ? forwardSpeed : 0);
+					command.sideMove = ((direction & DIR_RIGHT) ? sideSpeed : 0) - ((direction & DIR_LEFT) ? sideSpeed : 0);
+					command.jumpHeld = jumpHeld;
+					command.jumpPresses = InputManager::g_wheelJumpPresses;
+					command.duckHeld = (InputManager::g_extButtons & INPUT_EXT_DUCK) != 0;
+					// Either the double jump control or jump pressed again in the air, not both
+					if (ModernSettings::IsSeparateDoubleJump())
+						command.doubleJumpPress = ((InputManager::g_extButtons & ~InputManager::g_prevExtButtons) & INPUT_EXT_DOUBLE_JUMP) != 0
+							|| InputManager::g_wheelDoubleJumpPresses > 0;
+					else
+						command.jumpDoubleJumps = 1;
+					command.autoJump = ModernSettings::IsAutoJump();
+				}
+
+				// Looking away lets go of a box (UpdateFacing turns Buzz instead, which FPS movement doesn't)
+				if (g_curMoveableObject && ((g_unk53C624 - FpsMovement::g_viewYaw + 1024) & 0xFFF) > 0x800)
+					g_curMoveableObject = 0;
+
+				// Pushing a box, at Buzz's pushing speed
+				if (g_curMoveableObject)
+					command.maxSpeed = 384 * 60 / UNITS;
+
+				command.yaw = FpsMovement::g_viewYaw;
+				command.pitch = ((Camera::g_gameplayCameraState.angles.pitch + 2048) & 0xFFF) - 2048;
+
+				FpsMovement::RunFrame(player, &command, &environment, frameDelta);
+
+				// Buzz faces the view, so he grabs what he looks at and fires where he looks
+				buzzActor->transform.angles.yaw = FpsMovement::g_viewYaw & 0xFFF;
+				buzzActor->facingAngle = buzzActor->transform.angles.yaw;
+
+				if (player->jumped)
+				{
+					if (! AudioManager::IsActorSoundPlaying(buzzActor))
+						AudioManager::Preset::PlayOneShotSound2(25, (CreatureActor*)buzzActor);
+
+					buzzActor->jumpState = 2; // in the air, jump let go: what the ground slam looks for
+					buzzActor->collisionFlags = 0;
+					buzzActor->supportGraceTimer = 0;
+					buzzActor->animState = 2;
+					g_curMoveableObject = 0;
+					g_buzzSlipTimer = 0;
+					g_unk53C61C = 1;
+					g_unk53C674 = buzzActor->transform.pos.y;
+					g_jumpedSinceGround = 1;
+				}
+
+				if (player->doubleJumped && buzzActor->jumpState != 5)
+				{
+					buzzActor->jumpState = 5;
+					buzzActor->animState = 8;
+					AudioManager::PlaySoundEffect(16, &g_buzzActor.transform.pos);
+				}
+
+				// Half-Life's z is up, the world's y is down
+				float move[3] = { player->move[0] * UNITS, -(player->move[2] + player->feetShift) * UNITS, player->move[1] * UNITS };
+
+				g_stick = 0;
+
+				if (player->onGround && ! player->jumped)
+				{
+					g_stick = (int32_t)UNITS;
+					move[1] += g_stick;
+				}
+
+				for (int32_t i = 0; i < 3; i++)
+				{
+					int32_t value = (int32_t)floorf(move[i] + 0.5f);
+
+					if (value > MAX_MOVE)
+						value = MAX_MOVE;
+
+					if (value < -MAX_MOVE)
+						value = -MAX_MOVE;
+
+					g_intended[i] = value;
+				}
+
+				// Per frame, as HandleGameplay multiplies them by the frame delta for the collision
+				buzzActor->velX = g_intended[0] / frameDelta;
+				buzzActor->gravityVel = g_intended[1] / frameDelta;
+				buzzActor->velForward = g_intended[2] / frameDelta;
+				g_intended[0] = buzzActor->velX * frameDelta;
+				g_intended[1] = buzzActor->gravityVel * frameDelta;
+				g_intended[2] = buzzActor->velForward * frameDelta;
+
+				// For the animations
+				{
+					float s = sinf(buzzActor->transform.angles.yaw * (6.2831853f / 4096));
+					float c = cosf(buzzActor->transform.angles.yaw * (6.2831853f / 4096));
+					float scale = UNITS / 60;
+
+					buzzActor->localForwardSpeed = (int32_t)((player->velocity[0] * s + player->velocity[1] * c) * scale);
+					buzzActor->localStrafeSpeed = (int32_t)((player->velocity[0] * c - player->velocity[1] * s) * scale);
+				}
+
+				return 1;
+			}
+
+			// After the collision
+			void AfterCollision(Toy2::BuzzActor* buzzActor, int32_t frameDelta)
+			{
+				FpsMovement::Player* player = &FpsMovement::g_player;
+
+				SaveFloor(buzzActor);
+
+				if (! FpsMovement::IsActive())
+				{
+					g_wasActive = 0;
+					FpsMovement::g_driving = 0;
+					return;
+				}
+
+				g_wasActive = 1;
+
+				if (! FpsMovement::g_driving)
+				{
+					// Toy 2 moved Buzz: carry on from his velocity
+					FpsMovement::SetVelocityFromWorld(player, buzzActor->velX, buzzActor->gravityVel, buzzActor->velForward);
+				}
+				else
+				{
+					int32_t moved[3] = {
+						buzzActor->transform.pos.x - buzzActor->motionTargetPos.x,
+						buzzActor->transform.pos.y - buzzActor->motionTargetPos.y,
+						buzzActor->transform.pos.z - buzzActor->motionTargetPos.z,
+					};
+
+					// What the collision took away, less the push to the ground
+					float lost[3];
+
+					for (int32_t i = 0; i < 3; i++)
+						lost[i] = (float)(g_intended[i] - moved[i]);
+
+					if (g_stick)
+					{
+						lost[1] -= g_stick;
+
+						if (lost[1] < 0)
+							lost[1] = 0;
+					}
+
+					float length = sqrtf(lost[0] * lost[0] + lost[1] * lost[1] + lost[2] * lost[2]);
+
+					// Blocked by something: take the part of the velocity going into it away (Half-Life's clip, which is
+					// what wall strafing and surfing come from). A platform carrying Buzz moves him on its own, so that
+					// isn't read as a wall.
+					if (length > UNITS / 8 && Collision::g_buzzCollisionStates[0].platformIdx < 0)
+						FpsMovement::ClipVelocity(player, -lost[0] / length, -lost[1] / length, -lost[2] / length);
+
+					// On the ground after the move (Half-Life's PM_CatagorizePosition): no vertical speed, including what
+					// clipping against a slope gave. Over 180 up is never on the ground, which keeps jumps.
+					if (buzzActor->collisionFlags && player->velocity[2] <= 180)
+					{
+						int32_t steep = g_floorNear && g_floorUp < (int32_t)(0.7f * 16384);
+
+						if (! steep)
+							player->velocity[2] = 0;
+					}
+				}
+
+				// Leave Buzz with the Half-Life velocity, so anything reading it (and the frames Toy 2 moves him) sees it
+				if (FpsMovement::g_driving)
+				{
+					int32_t velX;
+					int32_t velY;
+					int32_t velZ;
+
+					FpsMovement::GetWorldVelocity(player, &velX, &velY, &velZ);
+					buzzActor->velX = velX;
+					buzzActor->gravityVel = velY;
+					buzzActor->velForward = velZ;
+				}
+
+				g_written[0] = buzzActor->velX;
+				g_written[1] = buzzActor->gravityVel;
+				g_written[2] = buzzActor->velForward;
+			}
+		}
+#endif
+
+#ifdef APPLY_FIXES
+		// Buzz is busy with something he can't shoot during, so the visor hides his first person arm and body: the spin
+		// and charged spin, ledges, ziplines, poles, the ground slam and its landing, pushing, swinging, rocket boots
+		// and slides. These are the moves of the mask TickGunFire stops firing for, less charging a shot (which is
+		// shooting) and being hurt.
+		int32_t HidesFirstPersonBody()
+		{
+			const int32_t BUSY = 0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x200 | 0x400 | 0x1000 | 0x10000;
+
+			return Fps::g_spinHideTimer > 0 || g_unk53C650 > 0 || g_unk53C83C < 0 || (g_buzzActionState & BUSY) != 0 || g_unk53C660
+				|| g_unk53C618 || g_unk53C668 > 0;
+		}
+#endif
+
 		// FUNCTION: TOY2 0x00436220
 		void HandleGameplay(Toy2::BuzzActor* buzzActor)
 		{
@@ -3574,7 +3916,12 @@ namespace Toy2
 			if (g_fireChargeTimer)
 				g_buzzActionState |= 0x80;
 
+#ifdef APPLY_FIXES
+			// With FPS movement the visor doesn't hold Buzz still, so it doesn't stop his moves either
+			if (Camera::g_cameraState && ! ModernSettings::IsFpsMovement())
+#else
 			if (Camera::g_cameraState)
+#endif
 				g_buzzActionState |= 0x100;
 
 			if (g_curMoveableObject)
@@ -3735,6 +4082,50 @@ namespace Toy2
 			if (g_unk53C658 < 0)
 				g_unk53C658 = 0;
 
+#ifdef APPLY_FIXES
+			// A cutscene (a tutorial block, someone talking, a token) closes the visor straight away, without its exit;
+			// it comes back once the cutscene is over
+			if ((g_prevCameraState == 3 || g_prevCameraState == 4) && ! Camera::g_cameraState && ! Camera::g_visorExited)
+				g_wantVisor = 1;
+
+			Camera::g_visorExited = 0;
+
+			if (g_wantVisor && ! Camera::g_cameraState && (Camera::g_inCutscene & 1) == 0 && ! Renderer::g_enableCinematicBars
+				&& (buzzActor->actorFlags & Actor::ACTOR_LOCKED_MOVE) == 0 && buzzActor->health >= 0 && ! g_levelTransition)
+			{
+				if (ModernSettings::IsFpsMovement() ? (g_buzzActionState & 0xFFF7E) == 0 : (g_buzzActionState & 0xFFF7F) == 1)
+				{
+					Camera::g_cameraState = 3;
+					g_wantVisor = 0;
+					g_unk53C83C = 0;
+
+					// The original visor holds Buzz still
+					if (! ModernSettings::IsFpsMovement())
+					{
+						g_buzzActionState |= 0x100;
+						buzzActor->velX = 0;
+						buzzActor->gravityVel = 0;
+						buzzActor->velForward = 0;
+					}
+				}
+			}
+
+			if (Camera::g_cameraState)
+				g_wantVisor = 0;
+
+			// With FPS movement the visor opens in the air too, and Buzz keeps moving
+			if (ModernSettings::IsFpsMovement())
+			{
+				if ((InputManager::g_directionInputState & INPUT_VISOR_TOGGLE) != 0 && (InputManager::g_prevDirectionInputState & 0x400) == 0
+					&& ! Camera::g_cameraState && (g_buzzActionState & 0xFFF7E) == 0)
+				{
+					Camera::g_cameraState = 3;
+					InputManager::g_prevDirectionInputState |= 0x400;
+					g_unk53C83C = 0;
+				}
+			}
+			else
+#endif
 			if ((InputManager::g_directionInputState & INPUT_VISOR_TOGGLE) != 0 && (InputManager::g_prevDirectionInputState & 0x400) == 0
 				&& (g_buzzActionState & 0xFFF7F) == 1)
 			{
@@ -3751,11 +4142,28 @@ namespace Toy2
 
 			gunFlags = Camera::g_cameraState != 0 ? 8 : 0;
 
+#ifdef APPLY_FIXES
+			g_prevCameraState = Camera::g_cameraState;
+
+			if (ModernSettings::IsFpsMovement())
+				gunFlags = 0;
+#endif
+
 			TickGunFire(&buzzActor->transform);
 
 			moveFlags = gunFlags | TickGroundSlam(buzzActor);
 
 			TickSpinHover(buzzActor);
+
+#ifdef APPLY_FIXES
+			// How long the spin runs, timed here: the animation update stops g_unk53C650 early for some animations
+			if (g_unk53C650 > Fps::g_prevSpinTimer)
+				Fps::g_spinHideTimer = g_unk53C650;
+			else if (Fps::g_spinHideTimer > 0)
+				Fps::g_spinHideTimer -= frameDelta;
+
+			Fps::g_prevSpinTimer = g_unk53C650;
+#endif
 
 			ziplineResult = HandleZipline(buzzActor) - 1;
 
@@ -3803,6 +4211,11 @@ namespace Toy2
 
 			if (! moveFlags)
 			{
+#ifdef APPLY_FIXES
+				if (Fps::Drive(buzzActor, frameDelta))
+					goto LBL_RESOLVE_MOVEMENT;
+#endif
+
 				if (g_unk53C5DC > 0)
 				{
 					g_unk53C5DC -= frameDelta;
@@ -3879,6 +4292,10 @@ namespace Toy2
 			buzzActor->gravityVel /= frameDelta;
 			buzzActor->velForward /= frameDelta;
 
+#ifdef APPLY_FIXES
+			Fps::AfterCollision(buzzActor, frameDelta);
+#endif
+
 			if (buzzActor->collisionFlags == 0)
 			{
 				// Contact and fluid handling refresh this support countdown.
@@ -3902,6 +4319,17 @@ namespace Toy2
 
 			if (g_unk53C818 && buzzActor->collisionFlags && abs(buzzActor->floorYPos - buzzActor->transform.pos.y) < 4096)
 				g_unk53C814 = Nu3D::Math::CartesianToFixedAngle(Collision::g_floorSlope.x, Collision::g_floorSlope.z) & 0xFFF;
+
+#ifdef APPLY_FIXES
+			// Half-Life has no long fall stun; the slam's landing (below zero) still counts down
+			if (FpsMovement::g_driving)
+			{
+				if (g_unk53C838 > 0)
+					g_unk53C838 = 0;
+
+				goto LBL_CHECK_BELOW_LEVEL_LIMIT;
+			}
+#endif
 
 			if ((g_buzzActionState & 0x18010) != 0)
 			{
@@ -3987,6 +4415,11 @@ namespace Toy2
 			memset(buzzActor, 0, sizeof(BuzzActor));
 
 			SpawnLocation* spawnLocation = &g_spawnLocations[levelIndex];
+
+#ifdef APPLY_FIXES
+			g_wantVisor = ModernSettings::IsStartFirstPerson();
+			g_prevCameraState = 0;
+#endif
 
 			buzzActor->transform.pos.x = spawnLocation->x;
 			buzzActor->transform.pos.y = spawnLocation->y;

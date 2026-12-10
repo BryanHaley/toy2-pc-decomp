@@ -2308,7 +2308,14 @@ namespace Toy2
 			}
 
 			if (g_cameraState == 4)
+			{
 				state->pos.y = g_buzzActor.transform.pos.y - (int32_t)(FpsMovement::GetEyeHeight(&FpsMovement::g_player) * FpsMovement::UNITS);
+
+				// VisorMode puts the helmet glass, arm and body at the standing eye height (12288, 64 units above the
+				// origin); move them down with the view while ducking, or they stay where the head was
+				for (int32_t link = 45; link <= 47; link++)
+					Nu3D::Link::SetPositionRawAndCommit(link, g_buzzActor.transform.pos.x >> 5, state->pos.y >> 5, g_buzzActor.transform.pos.z >> 5);
+			}
 		}
 #endif
 

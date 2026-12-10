@@ -496,8 +496,10 @@ namespace ModernSettings
 		{
 			int32_t row = top + i;
 
+			// DrawMenuTextScaled rather than DrawMenuText, which draws 1-4 as controller buttons and has no 0 or '.'.
+			// Centred at scale 2048, it places the letters exactly where DrawMenuText would.
 			if (row != menu->row || g_flashState < 10)
-				Renderer::DrawMenuText(FIRST_ROW_Y + ROW_SPACING * i, (char*)GetRowText(menu->page, row, buffer, 0), 0);
+				Renderer::DrawMenuTextScaled(160, FIRST_ROW_Y + ROW_SPACING * i, GetRowText(menu->page, row, buffer, 0), 0, 1, 2048);
 		}
 
 		// More above / below, like the controller screen

@@ -43,6 +43,7 @@ namespace FpsMovement
 		int32_t doubleJumpPress;
 		int32_t jumpDoubleJumps;
 		int32_t autoJump;
+		int32_t rocketBoots;
 		float maxSpeed;
 		float forward[3]; // with pitch, for swimming
 		float flatForward[2];
@@ -57,6 +58,12 @@ namespace FpsMovement
 	const float QUICKSAND_SINK_SPEED = 64 * 60 / UNITS;
 	const float QUICKSAND_SPEED_SCALE = 256.0f / 896.0f;
 	const float QUICKSAND_FRICTION = 1.5f;
+
+	// The rocket boots push Buzz along the view at up to his rocket boots speed, 2048 a tick (640 units a second,
+	// UpdateRocketBoots), on top of the usual movement. Half-Life's accelerate (10) gets there in a tenth of a second
+	// and holds it against ground friction.
+	const float ROCKET_BOOTS_SPEED = 2048 * 60 / UNITS;
+	const float ROCKET_BOOTS_ACCELERATE = 10.0f;
 
 	int32_t IsActive() { return ModernSettings::IsFpsMovement() && (Toy2::Camera::g_cameraState == 3 || Toy2::Camera::g_cameraState == 4); }
 
@@ -550,6 +557,14 @@ namespace FpsMovement
 			Friction(step);
 		}
 
+		// The rocket boots' push, flat: it adds to the velocity along the view, up to their speed
+		if (step->rocketBoots)
+		{
+			float pushDir[3] = { step->flatForward[0], step->flatForward[1], 0 };
+
+			Accelerate(step, pushDir, ROCKET_BOOTS_SPEED, ROCKET_BOOTS_ACCELERATE);
+		}
+
 		CheckVelocity(player);
 
 		if (player->onGround)
@@ -655,6 +670,7 @@ namespace FpsMovement
 		step.doubleJumpPress = command->doubleJumpPress;
 		step.jumpDoubleJumps = command->jumpDoubleJumps;
 		step.autoJump = command->autoJump;
+		step.rocketBoots = command->rocketBoots;
 
 		// Toy 2's yaw: forward is (sin, cos) in world x / z and the view turns right as the angle grows; pitch
 		// positive looks down

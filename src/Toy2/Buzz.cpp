@@ -2119,6 +2119,7 @@ namespace Toy2
 		{
 			int32_t GetPoleJumpYaw();
 			void OnPoleJump();
+			void OnLaunched();
 		}
 #endif
 
@@ -3571,6 +3572,18 @@ namespace Toy2
 				FpsMovement::g_player.doubleJumped = 0;
 			}
 
+			// Buzz was launched (a trampoline, a spring: Levels::Method2) into an ordinary jump: the double jump is his
+			// again, as jumpState 2 gives it back in third person. A held jump has to be let go first.
+			void OnLaunched()
+			{
+				if (! FpsMovement::IsActive())
+					return;
+
+				g_jumpedSinceGround = 1;
+				FpsMovement::g_player.oldJump = 1;
+				FpsMovement::g_player.doubleJumped = 0;
+			}
+
 			const float UNITS = FpsMovement::UNITS;
 			const int32_t MAX_MOVE = 30000; // Buzz's collision takes 16 bit moves
 
@@ -3645,8 +3658,9 @@ namespace Toy2
 				if (! FpsMovement::IsActive())
 					return 0;
 
-				// Toy 2's own movement for these: boots, slides, the stop after a push, knockback, lava and the like
-				if (g_gravityBootsDuration || g_rocketBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0)
+				// Toy 2's own movement for these: gravity boots, slides, the stop after a push, knockback, lava and the like.
+				// The rocket boots are Half-Life movement with a push forward.
+				if (g_gravityBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0)
 					return 0;
 
 				int32_t direction = InputManager::g_directionInputState;
@@ -3685,7 +3699,8 @@ namespace Toy2
 				}
 
 				environment.canDoubleJump = g_jumpedSinceGround && g_unk53C83C >= 0 && buzzActor->inhibitMovementTimer <= 0 && g_unk53C838 >= 0;
-				environment.risenSinceTakeoff = (g_unk53C674 - buzzActor->transform.pos.y) / UNITS;
+				// Since a launch (g_unk53C61C clear) the double jump is a full one, as third person's fixed speed
+				environment.risenSinceTakeoff = g_unk53C61C ? (g_unk53C674 - buzzActor->transform.pos.y) / UNITS : 0;
 
 				FpsMovement::Command command;
 				float forwardSpeed = ModernSettings::GetPhysics(ModernSettings::PHYS_FORWARDSPEED);
@@ -3727,6 +3742,7 @@ namespace Toy2
 				if (g_curMoveableObject)
 					command.maxSpeed = 384 * 60 / UNITS;
 
+				command.rocketBoots = ! noInput && g_rocketBootsDuration > 0;
 				command.yaw = FpsMovement::g_viewYaw;
 				command.pitch = ((Camera::g_gameplayCameraState.angles.pitch + 2048) & 0xFFF) - 2048;
 

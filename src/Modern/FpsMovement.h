@@ -29,6 +29,7 @@ namespace FpsMovement
 		int32_t jumpDoubleJumps; // jump in the air double jumps (no separate double jump button)
 		int32_t autoJump;		 // holding jump jumps again on landing
 		float maxSpeed;			 // 0, or a lower cap (pushing a box)
+		int32_t rocketBoots;	 // pushed forward along the view, flat (the rocket boots)
 		int32_t yaw;			 // the view, Toy 2 angles (4096 a turn); pitch positive looks down
 		int32_t pitch;
 	};

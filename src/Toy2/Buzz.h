@@ -94,6 +94,11 @@ namespace Toy2
 		void HandleGameplay(Toy2::BuzzActor* buzzActor);
 #ifdef APPLY_FIXES
 		int32_t HidesFirstPersonBody();
+
+		namespace Fps
+		{
+			void OnLaunched(); // a trampoline or spring launched Buzz: FPS movement gives the double jump back
+		}
 #endif
 		void UpdateRespawnAnchor();
 		void UpdateContactEffects();

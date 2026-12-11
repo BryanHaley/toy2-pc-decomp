@@ -182,6 +182,73 @@ namespace Toy2
 		// GLOBAL: TOY2 0x0052FA50
 		int32_t g_unk52FA50;
 
+#ifdef APPLY_FIXES
+		// Not in the original game: the skateboards (platforms 10 and 14) start when Buzz stands on one and launch him if
+		// he's on it the frame it reaches the end of its run, both by his contact with it that frame. Riding a moving
+		// board, the collision doesn't touch it every frame (more often missed in 1/60 s steps), so both came and went.
+		// Here any touch, or standing over it, starts the ride, and a touch in the last few frames (not jumped off
+		// since) launches him. A platform's bounds follow it across but not up and down, so its top is kept as a height
+		// above its origin, from where it starts.
+		const int32_t SKATEBOARD_TOUCH_FRAMES = 6;
+		int32_t g_skateboardTop[2];
+		int32_t g_skateboardTouch[2];
+
+		void UpdateSkateboardTouch()
+		{
+			const int32_t platforms[2] = { 10, 14 };
+
+			for (int32_t i = 0; i < 2; i++)
+			{
+				if (Platform::GetFlags(platforms[i]) & 3)
+					g_skateboardTouch[i] = SKATEBOARD_TOUCH_FRAMES;
+				else if (g_buzzActor.jumpState)
+					g_skateboardTouch[i] = 0;
+				else if (g_skateboardTouch[i] > 0)
+					g_skateboardTouch[i] -= (int32_t)Renderer::g_frameDelta;
+			}
+		}
+
+		int32_t IsTouchingSkateboard(int32_t index) { return g_skateboardTouch[index] > 0; }
+
+		Collision::CollisionMeshInstance* GetSkateboardMesh(int32_t platformIdx)
+		{
+			int16_t meshId = Platform::g_platformDescriptors[platformIdx].meshInstanceId;
+
+			return meshId ? &Collision::g_collisionMeshInstances[meshId] : 0;
+		}
+
+		void InitSkateboards()
+		{
+			const int32_t platforms[2] = { 10, 14 };
+
+			for (int32_t i = 0; i < 2; i++)
+			{
+				Collision::CollisionMeshInstance* mesh = GetSkateboardMesh(platforms[i]);
+
+				g_skateboardTop[i] = mesh ? mesh->boundsMin.y - mesh->origin.y : 0;
+			}
+		}
+
+		int32_t IsOnSkateboard(int32_t index)
+		{
+			const int32_t platforms[2] = { 10, 14 };
+			const int32_t MARGIN = 4096; // around the board's sides
+			const int32_t ABOVE = 8192;	 // above its top: riding it, not jumped off
+
+			Collision::CollisionMeshInstance* mesh = GetSkateboardMesh(platforms[index]);
+
+			if (! mesh)
+				return 0;
+
+			Vector3I* pos = &g_buzzActor.transform.pos;
+			int32_t top = mesh->origin.y + g_skateboardTop[index]; // y grows downwards
+
+			return (uint32_t)(pos->x + MARGIN - mesh->boundsMin.x) < (uint32_t)(mesh->boundsExt.x + 2 * MARGIN)
+				&& (uint32_t)(pos->z + MARGIN - mesh->boundsMin.z) < (uint32_t)(mesh->boundsExt.z + 2 * MARGIN)
+				&& (uint32_t)(pos->y + ABOVE - top) < (uint32_t)(mesh->boundsExt.y + ABOVE);
+		}
+#endif
+
 		// FUNCTION: TOY2 0x00421090
 		void Initialize()
 		{
@@ -215,6 +282,9 @@ namespace Toy2
 			g_unk52FA4C = 0;
 			Platform::AddFlags(10, 256);
 			Platform::AddFlags(14, 256);
+#ifdef APPLY_FIXES
+			InitSkateboards();
+#endif
 			g_unk52FA08 = 0;
 			g_unk52FA1C = 0;
 			g_unk52FA10 = 0;
@@ -290,6 +360,7 @@ namespace Toy2
 			}
 		}
 
+
 		// FUNCTION: TOY2 0x00421340
 		void Interactions()
 		{
@@ -316,6 +387,10 @@ namespace Toy2
 			int32_t v21;
 			Vector3I a2;
 			Vector3I v23;
+
+#ifdef APPLY_FIXES
+			UpdateSkateboardTouch();
+#endif
 
 			v0 = g_unk52FA24;
 
@@ -596,10 +671,15 @@ namespace Toy2
 
 			if (! g_unk52FA4C)
 			{
+#ifdef APPLY_FIXES
+				// Any touch of the board starts the ride (it was standing on its top, the frame the collision noticed)
+				if ((Platform::GetFlags(10) & 3) || IsOnSkateboard(0))
+#else
 				if (! g_buzzActor.collisionFlags)
 					goto LABEL_85;
 
 				if ((Platform::GetFlags(10) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(10))[2] < -12288)
+#endif
 				{
 					g_unk52FA4C = 32;
 					Levels::Method3(3, 1);
@@ -652,7 +732,11 @@ namespace Toy2
 					g_unk52FA4C = -1;
 					Platform::SetVelocity(10, 0, 0, 0);
 
+#ifdef APPLY_FIXES
+					if (IsTouchingSkateboard(0))
+#else
 					if ((Platform::GetFlags(10) & 3) == 2)
+#endif
 					{
 						Levels::Method2(-2560, 2);
 						AudioManager::PlaySoundEffect(28, &g_buzzActor.transform.pos);
@@ -669,10 +753,15 @@ namespace Toy2
 
 			if (! g_unk52F9E8)
 			{
+#ifdef APPLY_FIXES
+				// Any touch of the board starts the ride (it was standing on its top, the frame the collision noticed)
+				if ((Platform::GetFlags(14) & 3) || IsOnSkateboard(1))
+#else
 				if (! g_buzzActor.collisionFlags)
 					goto LABEL_105;
 
 				if ((Platform::GetFlags(14) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(14))[2] < -12288)
+#endif
 				{
 					g_unk52F9E8 = 32;
 					Levels::Method3(2, 1);
@@ -703,7 +792,11 @@ namespace Toy2
 				{
 					g_unk52F9E8 = -7 * v10 / 8;
 
+#ifdef APPLY_FIXES
+					if (IsTouchingSkateboard(1))
+#else
 					if ((Platform::GetFlags(14) & 3) == 2)
+#endif
 					{
 						Levels::Method2(-2560, 2);
 						AudioManager::PlaySoundEffect(28, &g_buzzActor.transform.pos);

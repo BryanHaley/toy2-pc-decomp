@@ -1319,6 +1319,12 @@ namespace Toy2
 			Buzz::g_buzzSlipTimer = 0;
 			Buzz::g_unk53C61C = 0;
 
+#ifdef APPLY_FIXES
+			// Jump state 2 is a jump that can still double jump (5 is one that can't, as the level exits use)
+			if (a2 == 2)
+				Buzz::Fps::OnLaunched();
+#endif
+
 			return 0;
 		}
 

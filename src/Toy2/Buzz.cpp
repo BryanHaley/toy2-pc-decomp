@@ -3578,8 +3578,7 @@ namespace Toy2
 					return 0;
 
 				// Toy 2's own movement for these: boots, slides, the stop after a push, knockback, lava and the like
-				if (g_gravityBootsDuration || g_rocketBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0
-					|| ((actorFlags & 0x100) != 0 && g_currentFluidType >= 2))
+				if (g_gravityBootsDuration || g_rocketBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0)
 					return 0;
 
 				int32_t direction = InputManager::g_directionInputState;
@@ -3607,6 +3606,11 @@ namespace Toy2
 				environment.onGround = buzzActor->collisionFlags && ! floorTooSteep && player->velocity[2] <= 180;
 				environment.onEdge = environment.onGround && IsOnEdge(buzzActor, player);
 				environment.waterLevel = GetWaterLevel(buzzActor, player);
+
+				// Quicksand (Toy 2's fluids past water) drags a little more
+				const float QUICKSAND_FRICTION = 1.5f;
+
+				environment.friction = ((actorFlags & 0x100) != 0 && g_currentFluidType >= 2) ? QUICKSAND_FRICTION : 1.0f;
 
 				if (environment.onGround)
 				{

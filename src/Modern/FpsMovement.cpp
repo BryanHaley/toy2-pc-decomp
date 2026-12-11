@@ -208,7 +208,7 @@ namespace FpsMovement
 		if (speed < 0.1f)
 			return;
 
-		float friction = Physics(ModernSettings::PHYS_FRICTION);
+		float friction = Physics(ModernSettings::PHYS_FRICTION) * step->environment->friction;
 
 		// Half-Life traces 34 units down, 16 ahead: nothing there means a drop-off
 		if (step->environment->onEdge)

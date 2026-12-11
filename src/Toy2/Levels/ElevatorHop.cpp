@@ -1,4 +1,5 @@
 #include "Toy2/Levels/ElevatorHop.h"
+#include "Modern/ModernSettings.h"
 
 #include "Toy2/Toy2.h"
 #include "Toy2/Camera.h"
@@ -736,6 +737,21 @@ namespace Toy2
 
 			v26 = g_unk52FC38;
 
+#ifdef APPLY_FIXES
+			// The fans spin up and down by 2 per update of two ticks: by the update's ticks (ToyStory2Fix's FanFix)
+			if (ModernSettings::IsTickFixes())
+			{
+				int32_t ticks = (int32_t)Renderer::g_frameDelta;
+
+				if (g_unk52FC28 <= 2560)
+					v26 = g_unk52FC38 + ticks > 128 ? 128 : g_unk52FC38 + ticks;
+				else
+					v26 = g_unk52FC38 - ticks < 0 ? 0 : g_unk52FC38 - ticks;
+
+				g_unk52FC38 = v26;
+			}
+			else
+#endif
 			if (g_unk52FC28 <= 2560)
 			{
 				if (g_unk52FC38 < 128)

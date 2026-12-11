@@ -698,10 +698,17 @@ namespace AudioManager
 
 			*outWaveFormat = 0;
 
+#ifdef APPLY_FIXES
+			// mmioOpenA fails on a missing file by itself; the fopen/fclose probe only opened every wav twice
+			HMMIO hmmio = mmioOpenA(fileName, 0, MMIO_ALLOCBUF | MMIO_READ);
+
+			if (! hmmio)
+#else
 			HMMIO hmmio = 0;
 			FILE* fileHandle = fopen(fileName, "rb");
 
 			if (! fileHandle || (fclose(fileHandle), hmmio = mmioOpenA(fileName, 0, MMIO_ALLOCBUF | MMIO_READ), hmmio == 0))
+#endif
 			{
 				result = 57600;
 				goto LBL_CLOSE_FILE;
@@ -887,6 +894,21 @@ namespace AudioManager
 				int32_t bufferBaseIndex = 6 * effect;
 				LPDIRECTSOUNDBUFFER* primaryBuffer = &g_soundEffectBuffers[bufferBaseIndex];
 
+#ifdef APPLY_FIXES
+				// The level select loads its sounds over the common ones without releasing their buffers
+				for (int32_t dup = 0; dup < 6; ++dup)
+				{
+					if (g_soundEffectBuffers[bufferBaseIndex + dup])
+					{
+						g_soundEffectBuffers[bufferBaseIndex + dup]->Stop();
+						g_soundEffectBuffers[bufferBaseIndex + dup]->Release();
+						g_soundEffectBuffers[bufferBaseIndex + dup] = 0;
+					}
+
+					g_soundBufferStates[bufferBaseIndex + dup] = 0;
+				}
+#endif
+
 				if (CreateDirectSoundBuffer(g_directSound, primaryBuffer, g_wavDataSize) == 1)
 				{
 					WriteToBuffer(*primaryBuffer, 0, (char*)g_wavSourceData, g_wavDataSize);
@@ -922,6 +944,14 @@ namespace AudioManager
 						--duplicatesRemaining;
 					} while (duplicatesRemaining);
 				}
+
+#ifdef APPLY_FIXES
+				// The format and sample blocks were copied into the DirectSound buffer; the original never freed them
+				GlobalFree((HGLOBAL)g_wavSourceData);
+				GlobalFree((HGLOBAL)g_audioConfig);
+				g_wavSourceData = 0;
+				g_audioConfig = 0;
+#endif
 			}
 			else
 			{
@@ -1720,8 +1750,17 @@ namespace AudioManager
 					int32_t directSoundInit = g_directSoundInit;
 					g_soundBufferStates[first] = 0;
 
+#ifdef APPLY_FIXES
+					// Cleared, so loading the sound again doesn't release it a second time
+					if (directSoundInit && g_soundEffectBuffers[first])
+					{
+						g_soundEffectBuffers[first]->Release();
+						g_soundEffectBuffers[first] = 0;
+					}
+#else
 					if (directSoundInit)
 						g_soundEffectBuffers[first]->Release();
+#endif
 
 					++first;
 				} while (first < last);
@@ -2271,8 +2310,17 @@ namespace AudioManager
 					int32_t directSoundInit = g_directSoundInit;
 					g_soundBufferStates[first] = 0;
 
+#ifdef APPLY_FIXES
+					// Cleared, so loading the sound again doesn't release it a second time
+					if (directSoundInit && g_soundEffectBuffers[first])
+					{
+						g_soundEffectBuffers[first]->Release();
+						g_soundEffectBuffers[first] = 0;
+					}
+#else
 					if (directSoundInit)
 						g_soundEffectBuffers[first]->Release();
+#endif
 
 					++first;
 				} while (first < last);

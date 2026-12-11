@@ -475,7 +475,12 @@ namespace SoftwareRenderer
 	{
 		DDSURFACEDESC2 surfaceDesc;
 		surfaceDesc.dwSize = sizeof(surfaceDesc);
+#ifdef APPLY_FIXES
+		// Only the description is read: locking the windowed primary makes a wrapper read the whole desktop back
+		DrawingDevice::g_drawingDevice->m_pddsFrontBuffer->GetSurfaceDesc(&surfaceDesc);
+#else
 		DrawingDevice::LockPrimarySurface(&surfaceDesc);
+#endif
 
 		g_primarySurfacePixels = (uint8_t*)surfaceDesc.lpSurface;
 
@@ -502,7 +507,9 @@ namespace SoftwareRenderer
 		else if (surfaceDesc.ddpfPixelFormat.dwRBitMask == 0xFF)
 			g_pixelMode = 3;
 
+#ifndef APPLY_FIXES
 		DrawingDevice::UnlockPrimarySurface();
+#endif
 
 		g_clipTop = top;
 		g_clipBottom = bottom;

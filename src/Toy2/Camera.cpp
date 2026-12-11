@@ -1104,7 +1104,12 @@ namespace Toy2
 					}
 
 					yawVel = g_unk50A130;
+#ifdef APPLY_FIXES
+					// Up looks up, as the mouse does (ToyStory2Fix's UninvertCamera)
+					pitchTarget = ModernSettings::IsUninvertedVisorAim() ? -g_unk50A138 : g_unk50A138;
+#else
 					pitchTarget = g_unk50A138;
+#endif
 					g_unk50A14C = 0;
 					goto LBL_APPLY_AIM_VELOCITY;
 				}

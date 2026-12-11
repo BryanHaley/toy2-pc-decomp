@@ -17,7 +17,8 @@ namespace SaveManager
 	const int32_t CONTROLS_VERSION_MODERN_1 = 0x4D4F4431; // "MOD1": the modern defaults
 	const int32_t CONTROLS_VERSION_MODERN_2 = 0x4D4F4432; // "MOD2": and double jump, duck and zoom (FPS movement)
 	const int32_t CONTROLS_VERSION_MODERN_3 = 0x4D4F4433; // "MOD3": double jump off Space
-	const int32_t CONTROLS_VERSION_MODERN = 0x4D4F4434;	  // "MOD4": Left Shift walks instead of double jumping
+	const int32_t CONTROLS_VERSION_MODERN_4 = 0x4D4F4434; // "MOD4": Left Shift walks instead of double jumping
+	const int32_t CONTROLS_VERSION_MODERN = 0x4D4F4435;	  // "MOD5": controller cancel on B, menu on Start, camera on the right stick
 #endif
 
 	enum SaveCameraType

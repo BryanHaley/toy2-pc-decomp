@@ -1,4 +1,5 @@
 #include "Nu3D/Viewport.h"
+#include "Modern/Display.h"
 #include "DrawingDevice.h"
 #include "Renderer/Renderer.h"
 #include "SoftwareRenderer.h"
@@ -332,7 +333,12 @@ namespace Nu3D
 			// 01 = sphere is fully outside this plane, 10 = sphere is intersecting this plane
 			if (Viewport::g_fustrumInfo.fustrumCount > 2)
 			{
+#ifdef APPLY_FIXES
+				// Actors and grapple targets: a 4:3 frustum at wide aspects, with the "original activation range" setting
+				for (Plane* plane = Display::g_useGameplayPlanes ? (Plane*)Display::g_gameplayPlanes : &Viewport::g_frustumData.leftRightPlane;; ++plane)
+#else
 				for (Plane* plane = &Viewport::g_frustumData.leftRightPlane;; ++plane)
+#endif
 				{
 					float signedDistanceToPlane = Math::GetSignedDistanceToPlane(point, plane);
 

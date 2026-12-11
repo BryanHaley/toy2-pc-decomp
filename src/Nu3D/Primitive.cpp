@@ -315,6 +315,14 @@ namespace Nu3D
 		Patch::PatchVertices::ReleaseBuffer(&prim->patchVerts);
 		Patch::PatchVertices::FreeVertices(&prim->patchVerts);
 
+#ifdef APPLY_FIXES
+		// The original frees each header's blocks but not the array
+		if (prim->header)
+			free(prim->header);
+
+		prim->header = 0;
+#endif
+
 		Primitive::Remove(prim);
 	}
 

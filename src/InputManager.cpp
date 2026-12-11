@@ -210,6 +210,8 @@ namespace InputManager
 #ifdef APPLY_FIXES
 		{ "mouse left", 0x500 },  { "mouse right", 0x501 }, { "mouse middle", 0x502 }, { "mouse 4", 0x503 },
 		{ "wheel up", 0x504 },    { "wheel down", 0x505 },
+		{ "dpad up", 0x422 },     { "dpad right", 0x423 },  { "dpad down", 0x424 },    { "dpad left", 0x425 },
+		{ "l trigger", 0x426 },   { "r trigger", 0x427 },
 #endif
 		{ NULL, -1 }
 	};
@@ -488,6 +490,117 @@ namespace InputManager
 		return result;
 	}
 
+#ifdef APPLY_FIXES
+	// Not in the original game: the controller's right stick, D-pad and triggers (ToyStory2Fix's
+	// EnhancedControllerSupport and BindRightAnalogStickToCamera)
+	int32_t g_joystickValid;
+	uint64_t g_joystickInputs;
+	static int32_t s_rightStickCamera; // INPUT_CAMERA_LEFT/RIGHT, kept between updates for the hysteresis
+	static int32_t s_triggerBits;	   // 16 left, 32 right
+
+	// The controls bound to the pressed D-pad directions and triggers (bits as in g_joystickInputs >> 32). A D-pad
+	// direction that isn't bound to a direction moves that way, without a slot in the binding table.
+	int32_t PadBindingActions(uint32_t padBits)
+	{
+		uint32_t defaults = padBits & 15;
+		int32_t bound = 0;
+
+		for (SaveManager::SaveControlMapping* mapping = SaveManager::g_save99Data.saveStructs; mapping < SaveManager::g_save99Data.unusedStructs;
+			 ++mapping)
+		{
+			if (mapping->dInputCode < TOY_INPUT_DPAD_UP || mapping->dInputCode > TOY_INPUT_RIGHT_TRIGGER)
+				continue;
+
+			uint32_t bit = 1u << (mapping->dInputCode - TOY_INPUT_DPAD_UP);
+
+			if (! (padBits & bit))
+				continue;
+
+			bound |= mapping->gameControlId;
+
+			if (mapping->gameControlId & (INPUT_UP | INPUT_RIGHT | INPUT_DOWN | INPUT_LEFT))
+				defaults &= ~bit;
+		}
+
+		return bound | (defaults << 4); // up, right, down, left: INPUT_UP 0x10 to INPUT_LEFT 0x80
+	}
+
+	static void ReadControllerExtras(int32_t valid)
+	{
+		g_joystickValid = valid;
+
+		if (! valid)
+			return;
+
+		// Xbox pads: the right stick on Rx/Ry and both triggers on Z. Pads with an Rz axis (PlayStation): the right stick
+		// on Z/Rz. The device stays the same while the game runs, so look once.
+		static int32_t probed, stickOnZ, hasStick, hasTriggers;
+
+		if (! probed)
+		{
+			DIDEVICEOBJECTINSTANCEA object;
+			LPDIRECTINPUTDEVICE2A device = g_directInputDevices[0];
+
+			memset(&object, 0, sizeof(object));
+			object.dwSize = sizeof(object);
+
+			stickOnZ = SUCCEEDED(device->GetObjectInfo(&object, DIJOFS_RZ, DIPH_BYOFFSET));
+			hasStick = SUCCEEDED(device->GetObjectInfo(&object, stickOnZ ? DIJOFS_Z : DIJOFS_RX, DIPH_BYOFFSET));
+			hasTriggers = ! stickOnZ && SUCCEEDED(device->GetObjectInfo(&object, DIJOFS_Z, DIPH_BYOFFSET));
+			probed = 1;
+		}
+
+		// 35% of the way out engages, under 25% releases (axes are 0-65535, as the game assumes)
+		const int32_t engage = 0x8000 * 35 / 100;
+		const int32_t release = 0x8000 * 25 / 100;
+		int32_t stickX = (stickOnZ ? g_joystickState.lZ : g_joystickState.lRx) - 0x8000;
+
+		if (! ModernSettings::IsRightStickCamera() || ! hasStick)
+			s_rightStickCamera = 0;
+		else if (stickX <= -engage)
+			s_rightStickCamera = INPUT_CAMERA_LEFT;
+		else if (stickX >= engage)
+			s_rightStickCamera = INPUT_CAMERA_RIGHT;
+		else if ((s_rightStickCamera == INPUT_CAMERA_LEFT && stickX > -release) || (s_rightStickCamera == INPUT_CAMERA_RIGHT && stickX < release))
+			s_rightStickCamera = 0;
+
+		int32_t z = g_joystickState.lZ - 0x8000;
+
+		if (! hasTriggers)
+			s_triggerBits = 0;
+		else if (z >= engage)
+			s_triggerBits = 16;
+		else if (z <= -engage)
+			s_triggerBits = 32;
+		else if ((s_triggerBits == 16 && z < release) || (s_triggerBits == 32 && z > -release))
+			s_triggerBits = 0;
+
+		static const uint32_t povMasks[] = { 1, 3, 2, 6, 4, 12, 8, 9 };
+		DWORD pov = g_joystickState.rgdwPOV[0];
+		uint32_t pad = (LOWORD(pov) != 0xFFFF && pov < 36000 ? povMasks[((pov + 2250) / 4500) & 7] : 0) | s_triggerBits;
+
+		g_joystickInputs = (uint64_t)pad << 32;
+
+		for (int32_t i = 0; i < 32; i++)
+		{
+			if (g_joystickState.rgbButtons[i])
+				g_joystickInputs |= 1ull << i;
+		}
+
+		int32_t controls = s_rightStickCamera | PadBindingActions(pad);
+
+		g_buttonsPressed |= (uint16_t)controls;
+		g_extButtons |= controls & ~0xFFFF;
+
+		// Full speed, as the keys; a pushed left stick overrides this
+		if (controls & (INPUT_UP | INPUT_RIGHT | INPUT_DOWN | INPUT_LEFT))
+		{
+			g_analogInputX = ((controls & INPUT_RIGHT) ? 0x8000 : 0) - ((controls & INPUT_LEFT) ? 0x8000 : 0);
+			g_analogInputY = ((controls & INPUT_UP) ? 0x8000 : 0) - ((controls & INPUT_DOWN) ? 0x8000 : 0);
+		}
+	}
+#endif
+
 	// FUNCTION: TOY2 0x00414AF0
 	void UpdateInputState()
 	{
@@ -498,6 +611,7 @@ namespace InputManager
 #ifdef APPLY_FIXES
 		g_prevExtButtons = g_extButtons;
 		g_extButtons = 0;
+		g_joystickValid = 0;
 #endif
 
 		g_joystickUnused1 = 0;
@@ -597,8 +711,18 @@ namespace InputManager
 			if (g_directInputDevices[0]->Poll())
 				g_directInputDevices[0]->Acquire();
 
+#ifdef APPLY_FIXES
+			HRESULT joystickRead = g_directInputDevices[0]->GetDeviceState(80, &g_joystickState);
+
+			if (joystickRead)
+				g_directInputDevices[0]->Acquire();
+
+			// The right stick, D-pad and triggers, into g_buttonsPressed with the keyboard's controls
+			ReadControllerExtras(SUCCEEDED(joystickRead));
+#else
 			if (g_directInputDevices[0]->GetDeviceState(80, &g_joystickState))
 				g_directInputDevices[0]->Acquire();
+#endif
 
 			int16_t joystickButtons = g_buttonsPressed;
 

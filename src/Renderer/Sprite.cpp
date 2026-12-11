@@ -1,4 +1,5 @@
 #include "Renderer/Sprite.h"
+#include "Modern/Display.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RenderQueue.h"
 #include "Renderer/SpriteSheets.h"
@@ -199,9 +200,17 @@ namespace Renderer
 				Nu3D::Viewport::GetViewClipRect(&sprite->viewportRect);
 
 				if (flags == RENDER_PARALLAX_BG)
+				{
 					Render2DSprite(sprite);
+				}
 				else
+				{
+#ifdef APPLY_FIXES
+					// Widescreen proportions and the texel edge inset (ToyStory2Fix)
+					Display::AdjustSprite(sprite);
+#endif
 					UpdateQueued2DRender(sprite);
+				}
 			}
 			else
 			{

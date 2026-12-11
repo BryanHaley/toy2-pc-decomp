@@ -379,6 +379,11 @@ namespace Toy2
 			g_unk52FF7C = 0;
 			g_unk52FFD4 = 0;
 
+#ifdef APPLY_FIXES
+			// The helicopter cutscene timer ends at -1 and was only reset at boot: replay it on each visit
+			g_unk52FFC8 = 0;
+#endif
+
 			for (i = 0; i < 64; ++i)
 			{
 				if (g_levelActors[i].creatureId)

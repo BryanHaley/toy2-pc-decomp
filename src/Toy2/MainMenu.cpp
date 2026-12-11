@@ -234,7 +234,13 @@ namespace Toy2
 		// FUNCTION: TOY2 0x00437FB0
 		int32_t Tick()
 		{
+#ifdef APPLY_FIXES
+			// The "skip intro" setting opens the main menu instead of the title screen, as the game does on return
+			// from a submenu
+			if (g_mainMenuState != -1 && ! ModernSettings::IsSkipIntro())
+#else
 			if (g_mainMenuState != -1)
+#endif
 				goto LBL_INIT_TITLE_SCREEN;
 
 			int32_t nextScreenResult;

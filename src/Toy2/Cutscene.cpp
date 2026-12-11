@@ -1,4 +1,5 @@
 #include "Toy2/Cutscene.h"
+#include "Modern/Display.h"
 #include "Toy2/Camera.h"
 #include "Toy2/Dialogue.h"
 #include "Toy2/Collectables.h"
@@ -38,7 +39,13 @@ namespace Toy2
 				return;
 
 			if (Dialogue::g_unk50A518)
+			{
+#ifdef APPLY_FIXES
+				// The dialogue box keeps a 4:3 screen's proportions (Display::AdjustSprite)
+				Display::g_narrow = 1;
+#endif
 				Dialogue::UpdateSubtitleBox();
+			}
 
 			Levels::RecordData* record = Levels::g_recordData[Camera::g_unk50A0C8];
 			Camera::g_unk50A4D0 += Renderer::g_frameDelta;

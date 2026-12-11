@@ -6,7 +6,9 @@
 	#include "Renderer/Renderer.h"
 	#include "Renderer/Sprite.h"
 	#include "AudioManager/AudioManager.h"
+	#include "Modern/Display.h"
 	#include <math.h>
+	#include <stddef.h>
 	#include <stdio.h>
 	#include <string.h>
 
@@ -18,7 +20,14 @@ namespace ModernSettings
 		uint32_t flags;
 		int32_t mouseSensitivity;
 		float physics[16];
+		// Added after MDN3 without a new magic: a shorter file leaves these at their defaults
+		int32_t startupVolume; // 0 to 10, the volume sliders' range; the game starts at it until a save sets its own
+		int32_t resolutionWidth; // the render size, 0 for automatic (from the monitor)
+		int32_t resolutionHeight;
 	};
+
+	// The size of a file with everything up to and including a field
+	#define SETTINGS_SIZE_TO(field) (offsetof(SettingsFile, field) + sizeof(((SettingsFile*)0)->field))
 
 	const uint32_t SETTINGS_MAGIC_V1 = 0x4D444E31; // "MDN1": flags and sensitivity only
 	const uint32_t SETTINGS_MAGIC_V2 = 0x4D444E32; // "MDN2": with the physics, jump height defaulting to 45
@@ -81,6 +90,7 @@ namespace ModernSettings
 		memset(&g_settings, 0, sizeof(g_settings));
 		g_settings.magic = SETTINGS_MAGIC;
 		g_settings.mouseSensitivity = DEFAULT_SENSITIVITY;
+		g_settings.startupVolume = DEFAULT_STARTUP_VOLUME;
 		ResetPhysics();
 
 		SettingsFile loaded;
@@ -97,7 +107,7 @@ namespace ModernSettings
 				g_settings.mouseSensitivity = loaded.mouseSensitivity;
 			}
 
-			if (size == sizeof(loaded) && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V2))
+			if (size >= SETTINGS_SIZE_TO(physics) && (loaded.magic == SETTINGS_MAGIC || loaded.magic == SETTINGS_MAGIC_V2))
 			{
 				// The old default jump height becomes the new one
 				if (loaded.magic == SETTINGS_MAGIC_V2 && loaded.physics[PHYS_JUMP_HEIGHT] == 45)
@@ -110,6 +120,16 @@ namespace ModernSettings
 					if (value >= g_physicsDefs[i].minValue && value <= g_physicsDefs[i].maxValue)
 						g_settings.physics[i] = value;
 				}
+			}
+
+			if (size >= SETTINGS_SIZE_TO(startupVolume) && loaded.magic == SETTINGS_MAGIC && loaded.startupVolume >= 0 && loaded.startupVolume <= 10)
+				g_settings.startupVolume = loaded.startupVolume;
+
+			if (size >= SETTINGS_SIZE_TO(resolutionHeight) && loaded.magic == SETTINGS_MAGIC && loaded.resolutionWidth >= 0 && loaded.resolutionHeight >= 0
+				&& loaded.resolutionWidth <= 16384 && loaded.resolutionHeight <= 16384)
+			{
+				g_settings.resolutionWidth = loaded.resolutionWidth;
+				g_settings.resolutionHeight = loaded.resolutionHeight;
 			}
 		}
 
@@ -164,6 +184,27 @@ namespace ModernSettings
 
 	float GetPhysics(int32_t which) { return Get()->physics[which]; }
 
+	int32_t IsSkipIntro() { return (Get()->flags & SHOW_INTRO) == 0; }
+
+	int32_t IsSkipCutscenes() { return (Get()->flags & SKIP_CUTSCENES) != 0; }
+
+	int32_t GetStartupVolume() { return Get()->startupVolume; }
+
+	int32_t IsFullscreen() { return (Get()->flags & WINDOWED) == 0; }
+
+	int32_t GetResolutionWidth() { return Get()->resolutionWidth; }
+
+	int32_t GetResolutionHeight() { return Get()->resolutionHeight; }
+
+	int32_t IsOriginalActivationRange() { return (Get()->flags & WIDE_ACTIVATION_RANGE) == 0; }
+
+	int32_t IsUncapTextureSize() { return (Get()->flags & UNCAP_TEXTURE_SIZE) != 0; }
+	int32_t IsTickFixes() { return (Get()->flags & NO_TICK_FIXES) == 0; }
+	int32_t IsConveyorFix() { return IsTickFixes() && (Get()->flags & CONVEYOR_FIX) != 0; }
+	int32_t IsUninvertedVisorAim() { return (Get()->flags & INVERTED_VISOR_AIM) == 0; }
+	int32_t IsRightStickCamera() { return (Get()->flags & NO_RIGHT_STICK_CAMERA) == 0; }
+	int32_t IsCancelOpensShortPause() { return (Get()->flags & CANCEL_OPENS_SHORT_PAUSE) != 0; }
+
 	int32_t MouseToAngle(int32_t* remainder, int32_t mouseDelta, int32_t baseRate)
 	{
 		// baseRate/16 units per count at sensitivity 10, so the divisor is 16 * DEFAULT_SENSITIVITY
@@ -200,6 +241,9 @@ namespace ModernSettings
 		if (page == PAGE_PHYSICS)
 			return PHYS_COUNT + 1; // and "reset to defaults"
 
+		if (page == PAGE_FIXES)
+			return FIX_COUNT;
+
 		return ROW_COUNT;
 	}
 
@@ -219,6 +263,60 @@ namespace ModernSettings
 			sprintf(buffer, "%s %s", shortText ? g_physicsDefs[row].shortName : g_physicsDefs[row].name, value);
 
 			return buffer;
+		}
+
+		if (page == PAGE_FIXES)
+		{
+			switch (row)
+			{
+				case FIX_INTRO:
+					sprintf(buffer, shortText ? "intro %s" : "intro videos %s", OnOff(SHOW_INTRO, 0));
+					return buffer;
+
+				case FIX_CUTSCENES:
+					sprintf(buffer, shortText ? "cutscenes %s" : "cutscene videos %s", OnOff(SKIP_CUTSCENES, 1));
+					return buffer;
+
+				case FIX_STARTUP_VOLUME:
+					sprintf(buffer, shortText ? "start volume %d" : "startup volume %d", settings->startupVolume);
+					return buffer;
+
+				// Restart to apply
+				case FIX_WINDOWED:
+					sprintf(buffer, shortText ? "windowed %s*" : "windowed %s (restart)", OnOff(WINDOWED, 0));
+					return buffer;
+
+				case FIX_TEXTURES:
+					sprintf(buffer, shortText ? "big textures %s*" : "uncapped textures %s (restart)", OnOff(UNCAP_TEXTURE_SIZE, 0));
+					return buffer;
+
+				case FIX_ACTIVATION:
+					sprintf(buffer, shortText ? "wide activate %s" : "wide activation range %s", OnOff(WIDE_ACTIVATION_RANGE, 0));
+					return buffer;
+
+				case FIX_TICK:
+					sprintf(buffer, shortText ? "60fps fixes %s" : "60 fps gameplay fixes %s", OnOff(NO_TICK_FIXES, 1));
+					return buffer;
+
+				case FIX_CONVEYOR:
+					sprintf(buffer, shortText ? "conveyor fix %s" : "conveyor belt fix %s", OnOff(CONVEYOR_FIX, 0));
+					return buffer;
+
+				case FIX_INVERT_VISOR:
+					sprintf(buffer, shortText ? "invert visor %s" : "invert visor aim %s", OnOff(INVERTED_VISOR_AIM, 0));
+					return buffer;
+
+				case FIX_RIGHT_STICK:
+					sprintf(buffer, shortText ? "right stick %s" : "right stick camera %s", OnOff(NO_RIGHT_STICK_CAMERA, 1));
+					return buffer;
+
+				case FIX_SHORT_PAUSE:
+					sprintf(buffer, shortText ? "cancel quits %s" : "cancel opens quit menu %s", OnOff(CANCEL_OPENS_SHORT_PAUSE, 0));
+					return buffer;
+
+				default:
+					return "";
+			}
 		}
 
 		switch (row)
@@ -278,6 +376,9 @@ namespace ModernSettings
 			case ROW_PHYSICS:
 				return shortText ? "fps physics" : "fps movement physics";
 
+			case ROW_FIXES:
+				return shortText ? "fixes" : "toystory2fix options";
+
 			default:
 				return "";
 		}
@@ -303,12 +404,20 @@ namespace ModernSettings
 				*right = settings->physics[row] < g_physicsDefs[row].maxValue;
 			}
 		}
+		else if (page == PAGE_FIXES)
+		{
+			if (row == FIX_STARTUP_VOLUME)
+			{
+				*left = settings->startupVolume > 0;
+				*right = settings->startupVolume < 10;
+			}
+		}
 		else if (row == ROW_SENSITIVITY)
 		{
 			*left = settings->mouseSensitivity > MIN_SENSITIVITY;
 			*right = settings->mouseSensitivity < MAX_SENSITIVITY;
 		}
-		else if (row == ROW_PHYSICS)
+		else if (row == ROW_PHYSICS || row == ROW_FIXES)
 		{
 			*left = 0;
 			*right = 0;
@@ -343,6 +452,17 @@ namespace ModernSettings
 			return 1;
 		}
 
+		if (page == PAGE_FIXES)
+		{
+			int32_t volume = settings->startupVolume + direction;
+
+			if (volume < 0 || volume > 10)
+				return 0;
+
+			settings->startupVolume = volume;
+			return 1;
+		}
+
 		int32_t value = settings->mouseSensitivity + direction;
 
 		if (value < MIN_SENSITIVITY || value > MAX_SENSITIVITY)
@@ -352,7 +472,16 @@ namespace ModernSettings
 		return 1;
 	}
 
-	int32_t IsValueRow(int32_t page, int32_t row) { return page == PAGE_PHYSICS ? row < PHYS_COUNT : row == ROW_SENSITIVITY; }
+	int32_t IsValueRow(int32_t page, int32_t row)
+	{
+		if (page == PAGE_PHYSICS)
+			return row < PHYS_COUNT;
+
+		if (page == PAGE_FIXES)
+			return row == FIX_STARTUP_VOLUME;
+
+		return row == ROW_SENSITIVITY;
+	}
 
 	int32_t HandleLeftRight(MenuState* menu, int32_t cur, int32_t pressed, int32_t frameDelta)
 	{
@@ -387,13 +516,28 @@ namespace ModernSettings
 		else if (menu->page == PAGE_MAIN && (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
 		{
 			static const uint32_t toggles[ROW_COUNT] = {
-				CLASSIC_THIRD_PERSON_CAMERA, CLASSIC_FIRST_PERSON_AIM, 0, CURSOR_MOUSE_INPUT, NO_CAMERA_COLLISION, NO_FPS_MOVEMENT, START_FIRST_PERSON, SEPARATE_DOUBLE_JUMP, NO_AUTO_JUMP, SPEEDOMETER, JUMPSPEED, HIDE_VISOR_REFLECTION, 0,
+				CLASSIC_THIRD_PERSON_CAMERA, CLASSIC_FIRST_PERSON_AIM, 0, CURSOR_MOUSE_INPUT, NO_CAMERA_COLLISION, NO_FPS_MOVEMENT, START_FIRST_PERSON, SEPARATE_DOUBLE_JUMP, NO_AUTO_JUMP, SPEEDOMETER, JUMPSPEED, HIDE_VISOR_REFLECTION, 0, 0,
 			};
 
 			if (toggles[menu->row])
 			{
 				Get()->flags ^= toggles[menu->row];
 				changed = 1;
+			}
+		}
+		else if (menu->page == PAGE_FIXES && (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
+		{
+			static const uint32_t toggles[FIX_COUNT] = {
+				SHOW_INTRO, SKIP_CUTSCENES, 0, WINDOWED, UNCAP_TEXTURE_SIZE, WIDE_ACTIVATION_RANGE, NO_TICK_FIXES, CONVEYOR_FIX, INVERTED_VISOR_AIM, NO_RIGHT_STICK_CAMERA, CANCEL_OPENS_SHORT_PAUSE,
+			};
+
+			if (toggles[menu->row])
+			{
+				Get()->flags ^= toggles[menu->row];
+				changed = 1;
+
+				if (toggles[menu->row] == WIDE_ACTIVATION_RANGE)
+					Display::ApplyWidescreen(Display::GetRenderWidth(), Display::GetRenderHeight());
 			}
 		}
 
@@ -405,9 +549,9 @@ namespace ModernSettings
 
 	int32_t Select(MenuState* menu)
 	{
-		if (menu->page == PAGE_MAIN && menu->row == ROW_PHYSICS)
+		if (menu->page == PAGE_MAIN && (menu->row == ROW_PHYSICS || menu->row == ROW_FIXES))
 		{
-			menu->page = PAGE_PHYSICS;
+			menu->page = menu->row == ROW_PHYSICS ? PAGE_PHYSICS : PAGE_FIXES;
 			menu->row = 0;
 			menu->top = 0;
 			return 1;
@@ -426,11 +570,11 @@ namespace ModernSettings
 
 	int32_t Back(MenuState* menu)
 	{
-		if (menu->page != PAGE_PHYSICS)
+		if (menu->page == PAGE_MAIN)
 			return 0;
 
+		menu->row = menu->page == PAGE_PHYSICS ? ROW_PHYSICS : ROW_FIXES;
 		menu->page = PAGE_MAIN;
-		menu->row = ROW_PHYSICS;
 		menu->top = 0;
 		return 1;
 	}
@@ -493,7 +637,11 @@ namespace ModernSettings
 		int32_t count = GetRowCount(menu->page);
 		int32_t top = ScrollToSelection(menu, VISIBLE_ROWS);
 
-		Renderer::DrawMenuText(46, (char*)(menu->page == PAGE_PHYSICS ? "fps movement physics" : "modernization settings"), 0);
+		Renderer::DrawMenuText(46,
+			(char*)(menu->page == PAGE_PHYSICS ? "fps movement physics"
+					: menu->page == PAGE_FIXES ? "toystory2fix options"
+											   : "modernization settings"),
+			0);
 
 		// The selected row blinks, like the graphics options
 		for (int32_t i = 0; i < VISIBLE_ROWS && top + i < count; i++)

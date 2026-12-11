@@ -1,4 +1,5 @@
 #include "Toy2/Actor.h"
+#include "Modern/ModernSettings.h"
 #include "Toy2/Toy2.h"
 #include "Toy2/Dialogue.h"
 #include "Toy2/Gadget.h"
@@ -1180,9 +1181,25 @@ namespace Toy2
 					{
 						int32_t pushAngle = Nu3D::Math::CartesianToFixedAngle(diffX, diffZ);
 
+#ifdef APPLY_FIXES
+						// A 30 FPS update of two ticks closes 1/16 of the gap: 1/32 per tick (ToyStory2Fix's ZurgFix)
+						if (ModernSettings::IsTickFixes())
+						{
+							int32_t ticks = (int32_t)Renderer::g_frameDelta;
+
+							actor->transform.pos.x -=
+								((actor->transform.pos.x - ((pushRadius * Numerics::g_sinCosLUT[pushAngle & 0xFFF]) >> 9) - targetX) * ticks) >> 5;
+							actor->transform.pos.z -=
+								((actor->transform.pos.z - ((pushRadius * Numerics::g_sinCosLUT[(pushAngle + 1024) & 0xFFF]) >> 9) - targetZ) * ticks)
+								>> 5;
+						}
+						else
+#endif
+						{
 						actor->transform.pos.x -= (actor->transform.pos.x - ((pushRadius * Numerics::g_sinCosLUT[pushAngle & 0xFFF]) >> 9) - targetX) >> 4;
 						actor->transform.pos.z -=
 							(actor->transform.pos.z - ((pushRadius * Numerics::g_sinCosLUT[(pushAngle + 1024) & 0xFFF]) >> 9) - targetZ) >> 4;
+						}
 					}
 				}
 			}

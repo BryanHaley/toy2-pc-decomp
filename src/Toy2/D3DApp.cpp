@@ -2,6 +2,7 @@
 #include "Toy2/Toy2.h"
 #include "Logger.h"
 #include "InputManager.h"
+#include "Modern/Display.h"
 #include <cstdio>
 
 namespace D3DApp
@@ -455,7 +456,12 @@ namespace D3DApp
 			return 0;
 		}
 
+#ifdef APPLY_FIXES
+		// Not always on top: Display::InitDisplay makes it a borderless fullscreen or a normal window
+		HWND window = CreateWindowExA(0, "Toy2", "Toy2", WS_POPUP, CW_USEDEFAULT, CW_USEDEFAULT, 640, 480, 0, 0, g_windowData.hInstance, 0);
+#else
 		HWND window = CreateWindowExA(WS_EX_TOPMOST, "Toy2", "Toy2", WS_POPUP, CW_USEDEFAULT, CW_USEDEFAULT, 640, 480, 0, 0, g_windowData.hInstance, 0);
+#endif
 
 		g_windowData.mainHwnd = window;
 		g_d3dAppI.hwnd = window;
@@ -538,7 +544,12 @@ namespace D3DApp
 		}
 
 		g_changingCoopLevel = 1;
+#ifdef APPLY_FIXES
+		// No exclusive mode while profiling the devices: dgVoodoo would switch the screen to fullscreen for it
+		curDevice->dd2->SetCooperativeLevel(g_windowData.mainHwnd, DDSCL_NORMAL);
+#else
 		curDevice->dd2->SetCooperativeLevel(g_windowData.mainHwnd, 81);
+#endif
 		g_changingCoopLevel = 0;
 
 		memset(&curDevice->ddCaps, 0, sizeof(curDevice->ddCaps));
@@ -938,6 +949,11 @@ namespace D3DApp
 
 #ifdef APPLY_FIXES
 		InputManager::HandleWindowMessage(msg, wParam, lParam);
+
+		LRESULT displayResult;
+
+		if (Display::HandleWindowMessage(hWnd, msg, wParam, lParam, &displayResult))
+			return displayResult;
 #endif
 
 		if (! ProcessWndProc(&wParam, &lParam, hWnd, msg, wParam, lParam))

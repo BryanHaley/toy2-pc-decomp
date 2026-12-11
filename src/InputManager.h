@@ -48,6 +48,13 @@ namespace InputManager
 	extern int32_t g_wheelDoubleJumpPresses;
 	extern int32_t g_wheelZoomSteps;
 
+	// The controller (ToyStory2Fix's EnhancedControllerSupport)
+	extern int16_t g_buttonsPressed;		// the raw controls (g_curButtonsPressed is zeroed while input is suppressed)
+	extern int32_t g_joystickDirectionFlags; // the left stick's directions
+	extern int32_t g_joystickValid;			// g_joystickState was read this update
+	extern uint64_t g_joystickInputs;		// buttons 1-32 in bits 0-31, then D-pad up/right/down/left and the triggers
+	int32_t PadBindingActions(uint32_t padBits);
+
 	// Raw Input motion and the wheel come through the window procedure
 	void HandleWindowMessage(uint32_t msg, uint32_t wParam, int32_t lParam);
 #endif

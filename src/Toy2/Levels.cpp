@@ -1,4 +1,5 @@
 #include "Toy2/Levels.h"
+#include "Modern/ModernSettings.h"
 
 #include "SoftwareRenderer.h"
 #include "FileUtils.h"
@@ -1321,6 +1322,11 @@ namespace Toy2
 			return 0;
 		}
 
+#ifdef APPLY_FIXES
+		int16_t g_pushed[3];
+		int32_t g_conveyorPush;
+#endif
+
 		// FUNCTION: TOY2 0x0048B660
 		void Method1(int32_t a1, int32_t a2, int32_t a3, int32_t a4)
 		{
@@ -1336,7 +1342,41 @@ namespace Toy2
 				else
 				{
 					int32_t strength = Collision::g_unk7295A0;
+#ifdef APPLY_FIXES
+					// Fans and conveyors: the push is sized for an update of two ticks. It builds up by 256 per two-tick
+					// period this update completes, and Buzz::ResolveCollisions scales what's recorded here to the
+					// update's ticks (ToyStory2Fix's FanFix and ConveyorFix).
+					int32_t scaled = ModernSettings::IsTickFixes() && (! g_conveyorPush || ModernSettings::IsConveyorFix());
+					int32_t step = 256;
 
+					if (scaled)
+					{
+						int32_t periods = (Toy2::g_tickAccumulators.tick2Acc + (int32_t)Renderer::g_frameDelta) / 2;
+
+						step = 256 * periods < 4096 - strength ? 256 * periods : 4096 - strength;
+					}
+
+					if (Collision::g_unk7295A0 < 4096)
+					{
+						strength = Collision::g_unk7295A0 + step;
+						Collision::g_unk7295A0 += step;
+					}
+
+					int16_t pushX = (int16_t)(a2 * strength / 4096);
+					int16_t pushY = (int16_t)(a3 * strength / 4096);
+					int16_t pushZ = (int16_t)(a4 * strength / 4096);
+
+					Collision::g_buzzCollisionStates[a1].responseVel.x += pushX;
+					Collision::g_buzzCollisionStates[a1].responseVel.y += pushY;
+					Collision::g_buzzCollisionStates[a1].responseVel.z += pushZ;
+
+					if (scaled && a1 == 0)
+					{
+						g_pushed[0] += pushX;
+						g_pushed[1] += pushY;
+						g_pushed[2] += pushZ;
+					}
+#else
 					if (Collision::g_unk7295A0 < 4096)
 					{
 						strength = Collision::g_unk7295A0 + 256;
@@ -1346,6 +1386,7 @@ namespace Toy2
 					Collision::g_buzzCollisionStates[a1].responseVel.x += a2 * strength / 4096;
 					Collision::g_buzzCollisionStates[a1].responseVel.y += a3 * strength / 4096;
 					Collision::g_buzzCollisionStates[a1].responseVel.z += a4 * strength / 4096;
+#endif
 				}
 			}
 		}

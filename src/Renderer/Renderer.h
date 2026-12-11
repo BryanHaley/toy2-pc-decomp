@@ -96,6 +96,9 @@ namespace Renderer
 	extern Nu3D::Material* g_boundMaterial;
 
 	void Cleanup();
+#ifdef APPLY_FIXES
+	void ReleaseResources();
+#endif
 	void Init();
 	void ConfigureFog(float fogStart, float fogEnd, RGBA color);
 	void SetFogEnable(int32_t enableFog);

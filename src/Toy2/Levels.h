@@ -204,6 +204,13 @@ namespace Toy2
 		int32_t GetSectorAtPosition(Vector3I* position);
 		int32_t Method2(int32_t a1, int16_t a2);
 		void Method1(int32_t a1, int32_t a2, int32_t a3, int32_t a4);
+
+#ifdef APPLY_FIXES
+		// What Method1 added to Buzz's pending push (responseVel) since his last collision pass, to be scaled there to the
+		// update's ticks; set while the Airport's conveyor belts push
+		extern int16_t g_pushed[3];
+		extern int32_t g_conveyorPush;
+#endif
 		void Method3(int32_t a1, int32_t a2);
 
 		STATIC_ASSERT(sizeof(RecordData) == 0x4);

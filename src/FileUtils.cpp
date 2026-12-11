@@ -162,6 +162,29 @@ namespace FileUtils
 
 			FindClose(findHandle);
 		}
+
+		// The disc's files can also be in "CD\", "data\CD\" or "data\" (as ToyStory2Fix accepts): the first folder
+		// with validate.tta is the CD path, the exe folder first
+		{
+			char exeFolder[MAX_PATH];
+			strcpy(exeFolder, g_cdPathRegValue);
+
+			const char* cdFolders[] = { "", "CD\\", "data\\CD\\", "data\\" };
+
+			for (int32_t i = 0; i < 4; i++)
+			{
+				char probe[MAX_PATH];
+				sprintf(probe, "%s%svalidate.tta", exeFolder, cdFolders[i]);
+
+				DWORD attributes = GetFileAttributesA(probe);
+
+				if (attributes != INVALID_FILE_ATTRIBUTES && ! (attributes & FILE_ATTRIBUTE_DIRECTORY))
+				{
+					sprintf(g_cdPathRegValue, "%s%s", exeFolder, cdFolders[i]);
+					break;
+				}
+			}
+		}
 #else
 		if (! RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software", 0, KEY_ALL_ACCESS, &phkResult))
 		{

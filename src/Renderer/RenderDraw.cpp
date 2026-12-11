@@ -7,6 +7,14 @@
 
 #include <STRING.H>
 
+// The reflection mapping's U and V are (1 +/- dot(normal, axis)) / 2. Not quite 1 keeps them off the texel edges, where
+// they flickered between texels (ToyStory2Fix's TextureFix).
+#ifdef APPLY_FIXES
+static const float REFLECTION_OFFSET = 1.0f + 2.0f / 65536.0f;
+#else
+static const float REFLECTION_OFFSET = 1.0f;
+#endif
+
 namespace Renderer
 {
 	// GLOBAL: TOY2 0x00508734
@@ -241,8 +249,8 @@ namespace Renderer
 				float normalY = source->normals.y;
 				float normalZ = source->normals.z;
 
-				((Nu3D::VertexTL*)lockedData)->uv.x = (normalZ * zU + normalY * yU + normalX * xU + 1.0f) * 0.5f;
-				((Nu3D::VertexTL*)lockedData)->uv.y = (1.0f - (normalZ * zV + normalY * yV + normalX * xV)) * 0.5f;
+				((Nu3D::VertexTL*)lockedData)->uv.x = (normalZ * zU + normalY * yU + normalX * xU + REFLECTION_OFFSET) * 0.5f;
+				((Nu3D::VertexTL*)lockedData)->uv.y = (REFLECTION_OFFSET - (normalZ * zV + normalY * yV + normalX * xV)) * 0.5f;
 				((Nu3D::VertexTL*)lockedData)->diffuse.a = 96;
 
 				++source;
@@ -283,8 +291,8 @@ namespace Renderer
 					float normalY = source[i].normals.y;
 					float normalZ = source[i].normals.z;
 
-					((Nu3D::VertexTL*)lockedData)[destIndex + i].uv.x = (normalZ * zU + normalY * yU + normalX * xU + 1.0f) * 0.5f;
-					((Nu3D::VertexTL*)lockedData)[destIndex + i].uv.y = (1.0f - (normalZ * zV + normalY * yV + normalX * xV)) * 0.5f;
+					((Nu3D::VertexTL*)lockedData)[destIndex + i].uv.x = (normalZ * zU + normalY * yU + normalX * xU + REFLECTION_OFFSET) * 0.5f;
+					((Nu3D::VertexTL*)lockedData)[destIndex + i].uv.y = (REFLECTION_OFFSET - (normalZ * zV + normalY * yV + normalX * xV)) * 0.5f;
 					((Nu3D::VertexTL*)lockedData)[destIndex + i].diffuse.a = 0x80;
 				}
 

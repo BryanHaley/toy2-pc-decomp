@@ -337,7 +337,9 @@ namespace ModeSelect
 		}
 
 		// $BUG: This VRAM calculation can reject all display modes on some systems.
+		// ("Unable to enumerate a suitable device": skipped with APPLY_FIXES, as ToyStory2Fix does)
 
+#ifndef APPLY_FIXES
 		if (device->isHardwareAccelerated)
 		{
 			DDAppDevice::App* ddAppParent = device->ddAppParent;
@@ -354,6 +356,7 @@ namespace ModeSelect
 					return D3DENUMRET_OK;
 			}
 		}
+#endif
 
 		DDAppDevice::DisplayMode* displayMode = new DDAppDevice::DisplayMode;
 

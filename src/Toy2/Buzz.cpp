@@ -9,6 +9,7 @@
 #include "Toy2/Toy2.h"
 #include "Toy2/Animation.h"
 #include "Toy2/Levels/EvilEmperorZurg.h"
+#include "Toy2/Levels.h"
 #include "Nu3D/Particles.h"
 #include "Toy2/Camera.h"
 #include "Renderer/Renderer.h"
@@ -2651,6 +2652,42 @@ namespace Toy2
 		int32_t g_nudgeNoted;
 #endif
 
+#ifdef APPLY_FIXES
+		// The steep floor push (LABEL_28's branches in ResolveCollisions) is sized for an update of two ticks: one tick
+		// sweeps half of it, along the floor, and keeps a quarter of it in the velocity (ToyStory2Fix's SlopeFix)
+		static void AdjustSteepSweep(Vector3I* velocity, Vector3I16* move, int32_t speed)
+		{
+			Collision::BuzzCollisionState* state = &Collision::g_buzzCollisionStates[0];
+			int32_t type = Collision::g_collisionMeshInstances[state->contactSurfaceIndex & 0x7FF].typeFlags;
+
+			if ((type != 6 && type != 7) || ! state->contactSurfaceData)
+				return;
+
+			const int16_t* normal = (const int16_t*)state->contactSurfaceData + ((state->contactSurfaceIndex & 0x4000) ? 19 : 16);
+
+			if (normal[1] <= -12000 || normal[1] >= -8192)
+				return;
+
+			int32_t divisor = normal[1] * (3200 + speed) / 32;
+			int32_t pushX = -4096 * normal[0] / divisor;
+			int32_t pushZ = -4096 * normal[2] / divisor;
+			int32_t removedX = pushX - pushX / 2;
+			int32_t removedZ = pushZ - pushZ / 2;
+			int32_t sweepX = move->x - removedX;
+			int32_t sweepY = move->y + (removedX * normal[0] + removedZ * normal[2]) / normal[1];
+			int32_t sweepZ = move->z - removedZ;
+
+			if (sweepX != (int16_t)sweepX || sweepY != (int16_t)sweepY || sweepZ != (int16_t)sweepZ)
+				return;
+
+			velocity->x += pushX / 4 - pushX;
+			velocity->z += pushZ / 4 - pushZ;
+			move->x = (int16_t)sweepX;
+			move->y = (int16_t)sweepY;
+			move->z = (int16_t)sweepZ;
+		}
+#endif
+
 		// FUNCTION: TOY2 0x00484380
 		void ResolveCollisions(Toy2::BuzzActor* buzzActor, Vector3I* velocity, uint8_t* flags, int32_t index, int32_t halfStep)
 		{
@@ -2878,6 +2915,32 @@ namespace Toy2
 			}
 #endif
 			radius = speed + 8000 * Collision::g_buzzCollisionStates[index].floorOffset / 4096 + 6272;
+
+#ifdef APPLY_FIXES
+			// Levels::Method1's fan and conveyor pushes are sized for an update of two ticks. Scale what this update
+			// recorded by ticks/2, halved as a two-tick update's would be (split past 2048 units), and search at least as far
+			// as that pass would (ToyStory2Fix's TwoTickPush).
+			if (! index)
+			{
+				int32_t ticks = (int32_t)Renderer::g_frameDelta;
+
+				if (ticks != 2 && (Levels::g_pushed[0] || Levels::g_pushed[1] || Levels::g_pushed[2]))
+				{
+					int32_t passes = halfStep ? 2 : 1;
+					int32_t twoTickPasses = speed * passes * 2 / ticks > 2048 ? 2 : 1;
+					int32_t ratio = 2 * passes / twoTickPasses; // passes / twoTickPasses, in halves: 1, 2 or 4
+					int16_t* push = &Collision::g_buzzCollisionStates[0].responseVel.x;
+
+					for (int32_t axis = 0; axis < 3; axis++)
+						push[axis] += (int16_t)(Levels::g_pushed[axis] * ticks * ratio / 4 - Levels::g_pushed[axis]);
+
+					if (speed * ratio / ticks > speed)
+						radius += speed * ratio / ticks - speed;
+				}
+
+				Levels::g_pushed[0] = Levels::g_pushed[1] = Levels::g_pushed[2] = 0;
+			}
+#endif
 
 			if (! index)
 				Platform::UpdateBuzzPlatformMotion(0, halfStep);
@@ -3213,6 +3276,11 @@ namespace Toy2
 					resolvedVelocity.platformVel.y = resolvedVelocity.platformVel.y / 2;
 					resolvedVelocity.platformVel.z = resolvedVelocity.platformVel.z / 2;
 				}
+
+#ifdef APPLY_FIXES
+				if (! halfStep && ! index && flags[1] == 1 && Renderer::g_frameDelta == 1 && ! FpsMovement::g_driving && ModernSettings::IsTickFixes())
+					AdjustSteepSweep(velocity, &resolvedVelocity.vel, speed);
+#endif
 
 				stepCount = (Collision::g_candidateTriangleCount <= 10) + 3;
 

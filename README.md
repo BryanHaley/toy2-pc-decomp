@@ -63,7 +63,7 @@ The build assembles a ready-to-play folder in `build\game`:
 build\game\
   toy2.exe
   DDraw.dll, D3DImm.dll   dgVoodoo2
-  dgVoodooCpl.exe         dgVoodoo2 control panel (resolution, filtering, windowed mode, ...)
+  dgVoodooCpl.exe         dgVoodoo2 control panel (filtering, antialiasing, ...)
   dgVoodoo.conf           from resources\dgVoodoo.conf
   setup_wallpaper.jpg     from resources\, behind the game data setup screen
   data\  audio\  rtlibs\  validate.tta   from game_data\, only with TOY2_WITH_GAME_DATA
@@ -83,6 +83,8 @@ Modern Windows emulates old DirectDraw/Direct3D 6 poorly, so the game ships with
 | `TOY2_GAME_DIR` | `build/game` | Where the playable folder is assembled |
 
 To update dgVoodoo2, change `TOY2_DGVOODOO_VERSION` and `TOY2_DGVOODOO_SHA256` in `CMakeLists.txt`.
+
+The game owns its window and dgVoodoo2 only renders into it (`resources\dgVoodoo.conf` has dgVoodoo2's own fullscreen, aspect ratio and mouse capture off). The graphics picker is gone: the game opens borderless fullscreen at the largest 16:9 mode the monitor has, or in a resizable window (the "windowed" option) at the largest 4:3 mode smaller than the monitor. The command line overrides both: `--fullscreen`, `--windowed`, `-w 1920 -h 1080`.
 
 ## 3. Package (optional)
 
@@ -139,7 +141,9 @@ The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebou
 | Rotate camera | Delete / Page Down |
 | Pause | Escape |
 
-The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or down to **jump (alt)** (which takes it off zoom), and each notch is a separate press. Control saves made with the original defaults are reset to these once; saves from the earlier modern defaults keep their bindings, gain the new ones, and have double jump moved off Space, and Left Shift moved from double jump to walk. Enter selects in menus as well as Space (Enter doesn't jump in play).
+On a controller (Xbox layout): A jumps, B fires and cancels, X spins, Y opens the visor, LB locks on, Start pauses, the left stick or the D-pad moves and the right stick turns the camera. The D-pad and the triggers can be bound too, and controller buttons can be shared between controls (keys and the mouse stay on one). The control configuration works with the controller: up and down to move, A to change, Start to accept.
+
+The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or down to **jump (alt)** (which takes it off zoom), and each notch is a separate press. Control saves made with the original defaults are reset to these once; saves from the earlier modern defaults keep their bindings, gain the new ones, and have double jump moved off Space, and Left Shift moved from double jump to walk, and get the controller layout above where the controller buttons weren't changed. Enter selects in menus as well as Space (Enter doesn't jump in play).
 
 ### Modernization settings
 
@@ -160,6 +164,23 @@ The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or d
 | Jumpspeed | Off by default. With FPS movement, the horizontal speed at the last takeoff, above the speedometer, flashing green when faster than the jump before and red when slower, like `bxt_hud_jumpspeed` | |
 | Visor reflection | The helmet glass is drawn over the visor view | Hidden: only the aim rings and crosshair |
 | FPS movement physics | A page of Half-Life's movement settings, in Half-Life units, with "reset to defaults" | |
+| ToyStory2Fix options | A page of the options ported from [ToyStory2Fix](https://github.com/cheeseandcereal/ToyStory2Fix) (below) | |
+
+#### ToyStory2Fix options
+
+| Setting | Default | |
+| --- | --- | --- |
+| Intro videos | Off | The intro videos and title screen at startup |
+| Cutscene videos | On | Off skips them, as `NOMPEG` in TOY2.INI |
+| Startup volume | 8 | The volume (0 to 10) the game starts at until a save sets its own |
+| Windowed | Off | A resizable window instead of borderless fullscreen (restart to apply) |
+| Uncapped textures | Off | Textures past 256x256 (restart to apply) |
+| Wide activation range | Off | At wide aspects, enemies and grapple targets wake up across the whole view. Off keeps the 4:3 range the levels were made for |
+| 60 FPS gameplay fixes | On | Things the game sized for 30 updates a second, made to match at 60: discs home as fast, Zurg backs off as fast, enemy coins bounce the same, the Airport and Elevator Hop fans spin up and push the same, and Buzz slides on steep slopes and steps off slopes the same. FPS movement isn't affected. |
+| Conveyor belt fix | Off | The Airport conveyor belts push as at 30 FPS (off by default, as in ToyStory2Fix) |
+| Invert visor aim | Off | On: the original visor keys and stick, where up looks down |
+| Right stick camera | On | The controller's right stick turns the camera |
+| Cancel opens quit menu | Off | In the pause menu, cancel opens the short "continue / exit game" menu. Off: cancel on the pause menu continues |
 
 #### FPS movement
 
@@ -194,5 +215,6 @@ While the game has focus the cursor is hidden and kept inside the window.
 - Portable install paths (above)
 - Mouse support (Raw Input), modern default controls, Enter in menus and the modernization settings (above)
 - The window message loop handles every waiting message each frame instead of one
+- ToyStory2Fix's fixes (above, and its leak and loading fixes): the widescreen display, texture seams, sound buffer and renderer leaks, the leftover token and coin tallies, the stuck Airport and Tarmac Trouble state on re-entering, and the disc check finding the data folders
 - Joystick buttons are read from the joystick state directly; the original reads them by overrunning another array, which only works with VC6's memory layout
 - The `// FUNCTION: TOY2 0x...` annotations, `reccmp-project.yml` and `decomp_utils.py` are kept for reference and for syncing with upstream. They are not meaningful for this build.

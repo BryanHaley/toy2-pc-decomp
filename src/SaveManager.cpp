@@ -98,6 +98,19 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_X, INPUT_SECRET_MENU);
 		AddInputEntry(TOY_INPUT_RETURNKEY, INPUT_MENU);
 #endif
+#ifdef APPLY_FIXES
+		// An Xbox pad through DirectInput: A is joy 1, B joy 2, X joy 3, Y joy 4, LB joy 5, Start joy 8, the right stick's
+		// click joy 10. The right stick turns the camera and the D-pad moves (InputManager), so neither needs a slot here.
+		// B cancels as well as firing (ToyStory2Fix's defaults).
+		AddInputEntry(TOY_INPUT_JOY2, INPUT_CANCEL);
+		AddInputEntry(TOY_INPUT_JOY1, INPUT_JUMP);
+		AddInputEntry(TOY_INPUT_JOY2, INPUT_FIRE);
+		AddInputEntry(TOY_INPUT_JOY3, INPUT_SPIN);
+		AddInputEntry(TOY_INPUT_JOY5, INPUT_TARGET_LOCK);
+		AddInputEntry(TOY_INPUT_JOY4, INPUT_VISOR_TOGGLE);
+		AddInputEntry(TOY_INPUT_JOY10, INPUT_SECRET_MENU);
+		AddInputEntry(TOY_INPUT_JOY8, INPUT_MENU);
+#else
 		AddInputEntry(TOY_INPUT_JOY10, INPUT_CANCEL);
 		AddInputEntry(TOY_INPUT_JOY1, INPUT_JUMP);
 		AddInputEntry(TOY_INPUT_JOY2, INPUT_FIRE);
@@ -108,6 +121,7 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_JOY4, INPUT_VISOR_TOGGLE);
 		AddInputEntry(TOY_INPUT_JOY10, INPUT_SECRET_MENU);
 		AddInputEntry(TOY_INPUT_JOY9, INPUT_MENU);
+#endif
 		AddInputEntry(TOY_INPUT_CAPITALA, INPUT_UP);
 		AddInputEntry(TOY_INPUT_CAPITALB, INPUT_DOWN);
 		AddInputEntry(TOY_INPUT_CAPITALC, INPUT_LEFT);
@@ -163,15 +177,64 @@ namespace SaveManager
 		AddInputEntry(TOY_INPUT_ESC, INPUT_MENU);
 	}
 
+	// Moves an action's stock controller button to another, or off (-1), if its bindings are still the stock key and
+	// button (and reservedKey). Nothing changes if the new button already has a use other than sharedAction.
+	// (ToyStory2Fix's ReplaceDefault)
+	static void ReplaceStockButton(int32_t action, int32_t key, int32_t button, int32_t replacement, int32_t reservedKey, int32_t sharedAction)
+	{
+		int32_t hasKey = 0;
+		SaveControlMapping* stock = 0;
+
+		for (int32_t i = 0; i < 38; i++)
+		{
+			SaveControlMapping* mapping = &g_save99Data.saveStructs[i];
+
+			if (mapping->dInputCode == -1)
+				continue;
+
+			if (mapping->dInputCode == replacement && mapping->gameControlId != sharedAction)
+				return;
+
+			if (! (mapping->gameControlId & action))
+				continue;
+
+			if (mapping->gameControlId != action)
+				return;
+
+			if (mapping->dInputCode == key)
+				hasKey = 1;
+			else if (mapping->dInputCode == button && ! stock)
+				stock = mapping;
+			else if (mapping->dInputCode != reservedKey)
+				return;
+		}
+
+		if (hasKey && stock)
+		{
+			stock->dInputCode = replacement;
+			stock->gameControlId = replacement == -1 ? 0 : action;
+		}
+	}
+
+	// The controller defaults of MOD5, where the player hasn't changed them. Camera right first: it frees Start for menu.
+	static void ApplyControllerDefaults()
+	{
+		ReplaceStockButton(INPUT_CAMERA_LEFT, TOY_INPUT_DEL, TOY_INPUT_JOY7, -1, -1, 0);
+		ReplaceStockButton(INPUT_CAMERA_RIGHT, TOY_INPUT_NEXT, TOY_INPUT_JOY8, -1, -1, 0);
+		ReplaceStockButton(INPUT_MENU, TOY_INPUT_ESC, TOY_INPUT_JOY9, TOY_INPUT_JOY8, TOY_INPUT_F2, 0);
+		ReplaceStockButton(INPUT_CANCEL, TOY_INPUT_X, TOY_INPUT_JOY10, TOY_INPUT_JOY2, TOY_INPUT_ESC, INPUT_FIRE);
+	}
+
 	void MigrateControls()
 	{
+		if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN)
+			return;
+
 		// Toy2099.sav files written before the modern defaults existed carry the original bindings
 		if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_1)
 		{
 			// Keep the player's bindings, add the new controls
 			AddExtendedDefaults();
-			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
-			SaveToFile(99, 0);
 		}
 		else if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_2)
 		{
@@ -186,20 +249,19 @@ namespace SaveManager
 			}
 
 			MoveLeftShiftToWalk();
-			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
-			SaveToFile(99, 0);
 		}
 		else if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_3)
-		{
 			MoveLeftShiftToWalk();
-			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
-			SaveToFile(99, 0);
-		}
-		else if (g_save99Data.unused1 != CONTROLS_VERSION_MODERN)
+		else if (g_save99Data.unused1 != CONTROLS_VERSION_MODERN_4)
 		{
 			Init();
 			SaveToFile(99, 0);
+			return;
 		}
+
+		ApplyControllerDefaults();
+		g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
+		SaveToFile(99, 0);
 	}
 #endif
 

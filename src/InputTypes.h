@@ -199,6 +199,15 @@ enum ToyInputCodes
 	TOY_INPUT_POVDOWN = 0x41E,
 	TOY_INPUT_POVLEFT = 0x41F,
 
+	// Not in the original game (APPLY_FIXES): the D-pad (POV hat) and the Xbox triggers (the combined Z axis). The values
+	// are ToyStory2Fix's. (The "pov" codes above are joystick buttons 29-32, not the hat.)
+	TOY_INPUT_DPAD_UP = 0x422,
+	TOY_INPUT_DPAD_RIGHT = 0x423,
+	TOY_INPUT_DPAD_DOWN = 0x424,
+	TOY_INPUT_DPAD_LEFT = 0x425,
+	TOY_INPUT_LEFT_TRIGGER = 0x426,
+	TOY_INPUT_RIGHT_TRIGGER = 0x427,
+
 	// Not in the original game (APPLY_FIXES): mouse buttons, read through a DirectInput mouse device
 	TOY_INPUT_MOUSE_LEFT = 0x500,
 	TOY_INPUT_MOUSE_RIGHT = 0x501,

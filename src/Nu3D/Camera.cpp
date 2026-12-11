@@ -1,4 +1,5 @@
 #include "Nu3D/Camera.h"
+#include "Modern/Display.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RenderQueue.h"
 #include "Renderer/RenderType.h"
@@ -879,6 +880,18 @@ namespace Nu3D
 			BuildPerspectiveProjectionLH(&g_outProjMatrix, fovRadians, aspectHOverW, g_secondaryCamera.nearZ, g_secondaryCamera.farZ);
 			DrawingDevice::SetProjectionTransform(&g_outProjMatrix);
 			RebuildTransformPipeline();
+
+#ifdef APPLY_FIXES
+			// The planes of a 4:3 view, for the actors' sphere test (Frustum::TestSphereAllPlanes)
+			if (Display::g_useGameplayPlanes)
+			{
+				g_secondaryCamera.aspectHOverW = 0.75f;
+				CalculateFrustumPlanes(&g_secondaryCamera);
+				memcpy(Display::g_gameplayPlanes, &Viewport::g_frustumData.leftRightPlane, sizeof(Display::g_gameplayPlanes));
+				g_secondaryCamera.aspectHOverW = aspectHOverW;
+			}
+#endif
+
 			CalculateFrustumPlanes(&g_secondaryCamera);
 		}
 
@@ -1085,7 +1098,7 @@ namespace Nu3D
 				g_primaryCamera = Build();
 				g_primaryCamera->aspectHOverW = 0.75f;
 #ifdef APPLY_FIXES
-				// EXPERIMENT: use the real aspect ratio instead of the fixed 4:3, fixes the stretched 16:9 image
+				// The real aspect ratio instead of a fixed 4:3, so wide screens aren't stretched (ToyStory2Fix's widescreen)
 				g_primaryCamera->aspectHOverW = (float)DrawingDevice::GetDestHeight() / (float)DrawingDevice::GetDestWidth();
 #endif
 				g_primaryCamera->fovRadians = 1.25f;
@@ -1174,7 +1187,12 @@ namespace Nu3D
 
 				if (depth > -boundingSphereRadius)
 				{
+#ifdef APPLY_FIXES
+					// Half the width of a 4:3 screen at wide aspects, with the "original activation range" setting
+					int32_t scaledDepth = (depth << 8) / Display::GetRespawnHalfWidth(g_screenCenterX);
+#else
 					int32_t scaledDepth = (depth << 8) / g_screenCenterX;
+#endif
 
 					if (scaledDepth
 							> (abs((x * g_cameraViewMatrix.m00 + y * g_cameraViewMatrix.m01 + z * g_cameraViewMatrix.m02) / 0x20000) - boundingSphereRadius)

@@ -1,4 +1,5 @@
 #include "Toy2/Levels/AirportInfiltration.h"
+#include "Modern/ModernSettings.h"
 
 #include "Toy2/Toy2.h"
 #include "Toy2/Camera.h"
@@ -311,6 +312,13 @@ namespace Toy2
 			g_unk52FF40 = -512;
 			g_unk52FF14 = 512;
 
+#ifdef APPLY_FIXES
+			// The fan cycle (phase and speed) carried over from the last visit; restart it so the fans are the same
+			// every time, not only on the first visit
+			g_unk52FF28 = 0;
+			g_unk52FF18 = 0;
+#endif
+
 			g_unk52FE38 = 0;
 			g_unk52FF30 = 200;
 
@@ -383,6 +391,21 @@ namespace Toy2
 				v2 = (g_unk52FF28 + 6 * (int32_t)Renderer::g_frameDelta) & 0xFFF;
 				g_unk52FF28 = v2;
 
+#ifdef APPLY_FIXES
+				// The fans spin up and down by 2 per update of two ticks: by the update's ticks (ToyStory2Fix's FanFix)
+				if (ModernSettings::IsTickFixes())
+				{
+					int32_t ticks = (int32_t)Renderer::g_frameDelta;
+
+					if (v2 <= 2048)
+						v1 = g_unk52FF18 + ticks > 128 ? 128 : g_unk52FF18 + ticks;
+					else
+						v1 = g_unk52FF18 - ticks < 0 ? 0 : g_unk52FF18 - ticks;
+
+					g_unk52FF18 = v1;
+				}
+				else
+#endif
 				if (v2 <= 2048)
 				{
 					if (g_unk52FF18 < 128)
@@ -515,6 +538,11 @@ namespace Toy2
 				}
 			}
 
+#ifdef APPLY_FIXES
+			// The conveyor belts' pushes are only scaled per tick with their own setting (Levels::Method1)
+			Levels::g_conveyorPush = 1;
+#endif
+
 			if (Buzz::g_unk52B81C == 32)
 				Levels::Method1(0, 0, 0, 1024);
 
@@ -529,6 +557,10 @@ namespace Toy2
 
 			if (Buzz::g_unk52B81C == 36)
 				Levels::Method1(0, -1024, 0, 0);
+
+#ifdef APPLY_FIXES
+			Levels::g_conveyorPush = 0;
+#endif
 
 			Actor::ItemReturnReward(
 				8,

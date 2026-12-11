@@ -4,6 +4,9 @@
 #include "Nu3D/Collision.h"
 #include "Nu3D/Math.h"
 #include "Renderer/Renderer.h"
+#include "Toy2/Toy2.h"
+#include "Modern/ModernSettings.h"
+#include "Modern/FpsMovement.h"
 
 #include <stdlib.h>
 #include <math.h>
@@ -1930,6 +1933,26 @@ namespace Toy2
 			return 0;
 		}
 
+#ifdef APPLY_FIXES
+		// A footing hit moves Buzz by the floor normal's X and Z >> 9, a step sized for an update of two ticks. Per tick,
+		// half of it, rounded down, or up on the tick that completes a two-tick period, so every two ticks add the whole
+		// step (ToyStory2Fix's SlopeFix). Not in first person movement, which handles slopes its own way.
+		static int32_t FootingStep(int32_t normal)
+		{
+			int32_t ticks = (int32_t)Renderer::g_frameDelta;
+
+			if (ticks == 2 || FpsMovement::g_driving || ! ModernSettings::IsTickFixes())
+				return normal >> 9;
+
+			int32_t step = ((normal >> 9) * ticks + Toy2::g_tickAccumulators.tick2Acc) >> 1;
+			return step > 63 ? 63 : step;
+		}
+
+#define FOOTING_STEP(normal) FootingStep(normal)
+#else
+#define FOOTING_STEP(normal) ((normal) >> 9)
+#endif
+
 		// FUNCTION: TOY2 0x00483EF0
 		int32_t ResolvePlatformFooting(
 			Toy2::Collision::ResolvedVelocity* resolvedVelocity,
@@ -2042,15 +2065,15 @@ namespace Toy2
 			{
 				if ((substepState.contactSurfaceIndex & 0x4000) != 0)
 				{
-					resolvedVelocity->vel.x = (int16_t)(substepPos.pos.x + (n2x >> 9) - (int16_t)transform->pos.x - resolvedVelocity->platformVel.x);
+					resolvedVelocity->vel.x = (int16_t)(substepPos.pos.x + FOOTING_STEP(n2x) - (int16_t)transform->pos.x - resolvedVelocity->platformVel.x);
 					resolvedVelocity->vel.y = (int16_t)(substepPos.pos.y + (n2y >> 8) - (int16_t)transform->pos.y - resolvedVelocity->platformVel.y);
-					resolvedVelocity->vel.z = (int16_t)(substepPos.pos.z + (n2z >> 9) - resolvedVelocity->platformVel.z - (int16_t)transform->pos.z);
+					resolvedVelocity->vel.z = (int16_t)(substepPos.pos.z + FOOTING_STEP(n2z) - resolvedVelocity->platformVel.z - (int16_t)transform->pos.z);
 				}
 				else
 				{
-					resolvedVelocity->vel.x = (int16_t)(substepPos.pos.x + (n1x >> 9) - (int16_t)transform->pos.x - resolvedVelocity->platformVel.x);
+					resolvedVelocity->vel.x = (int16_t)(substepPos.pos.x + FOOTING_STEP(n1x) - (int16_t)transform->pos.x - resolvedVelocity->platformVel.x);
 					resolvedVelocity->vel.y = (int16_t)(substepPos.pos.y + (n1y >> 8) - (int16_t)transform->pos.y - resolvedVelocity->platformVel.y);
-					resolvedVelocity->vel.z = (int16_t)(substepPos.pos.z + ((n1z >> 9) - resolvedVelocity->platformVel.z) - (int16_t)transform->pos.z);
+					resolvedVelocity->vel.z = (int16_t)(substepPos.pos.z + (FOOTING_STEP(n1z) - resolvedVelocity->platformVel.z) - (int16_t)transform->pos.z);
 				}
 
 				return 1;

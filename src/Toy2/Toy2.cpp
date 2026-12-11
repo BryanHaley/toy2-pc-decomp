@@ -1,6 +1,7 @@
 #include "Toy2/Toy2.h"
 #include "Modern/ModernSettings.h"
 #include "Modern/FpsMovement.h"
+#include "Modern/Display.h"
 #include "Setup/GameDataSetup.h"
 #include "Compat/CrashHandler.h"
 #include "Toy2/D3DApp.h"
@@ -547,6 +548,47 @@ namespace Toy2
 
 	namespace Game
 	{
+#ifdef APPLY_FIXES
+		void MenuLoop();
+
+		// Not in the original game: cancel opens the short pause menu, from any page (ToyStory2Fix's
+		// CancelOpensSpecialPauseMenu). On the volume and quit pages, cancel first discards the volume preview or the quit, as
+		// it does there. Escape is menu as well, which keeps resuming play; the modernization sub-pages keep their own cancel.
+		void MenuLoopWithShortPauseCancel()
+		{
+			int16_t current = InputManager::g_curButtonsPressed;
+			int16_t previous = InputManager::g_prevButtonsPressed;
+			int16_t pressed = current & ~previous;
+			int32_t discard = g_pauseMenuType == MENU_VOLUME_CONTROL || g_pauseMenuType == MENU_AREYOUSURE;
+			int32_t subPage = g_pauseMenuType == MENU_MODERN && ModernSettings::g_pauseMenu.page != ModernSettings::PAGE_MAIN;
+			int32_t openShort = ! subPage && ! (pressed & INPUT_MENU) && ((pressed & INPUT_CANCEL) || (discard && (pressed & INPUT_SECRET_MENU)));
+
+			// Held buttons don't fire again when play resumes
+			if ((pressed & INPUT_MENU) || ((current & INPUT_CANCEL) && (pressed & INPUT_JUMP)))
+				InputManager::UpdateDirectionInputState();
+
+			if (! openShort && ! (discard && (pressed & INPUT_MENU)))
+			{
+				MenuLoop();
+				return;
+			}
+
+			InputManager::g_curButtonsPressed = discard ? INPUT_CANCEL : INPUT_SECRET_MENU;
+
+			if (! openShort)
+				InputManager::g_curButtonsPressed |= INPUT_MENU;
+
+			InputManager::g_prevButtonsPressed = 0;
+			MenuLoop();
+
+			if (discard && openShort)
+				g_pauseMenuType = MENU_SHORTENEDPAUSE;
+
+			InputManager::g_curButtonsPressed = current;
+			InputManager::g_prevButtonsPressed = previous;
+		}
+#endif
+
 		// FUNCTION: TOY2 0x0049F4B0
 		void MenuLoop()
 		{
@@ -596,7 +638,19 @@ namespace Toy2
 				{
 					case MENU_MAIN:
 						if (cancelPressed)
+						{
+#ifdef APPLY_FIXES
+							// Cancel continues (ToyStory2Fix). Escape is menu as well, which closes the menu further down.
+							if (ModernSettings::IsCancelOpensShortPause() || (buttons & INPUT_MENU) != 0)
+								goto LBL_TEST_VOL_SELECT;
+
+							scrollIdx = 0;
+							g_gameMenuScrollIdx = 0;
+							InputManager::UpdateDirectionInputState(); // a held button that also cancels (fire on B) doesn't fire
+#else
 							goto LBL_TEST_VOL_SELECT;
+#endif
+						}
 
 						if (! scrollIdx)
 						{
@@ -1021,10 +1075,20 @@ namespace Toy2
 			Nu3D::Camera::ApplyTransformToCamera(&Camera::g_activeCameraTransform);
 
 			RenderHUD();
+#ifdef APPLY_FIXES
+			Display::g_narrow = 0; // the HUD is queued: RenderGame's full width sprites stretch
+#endif
 			Nullsub3();
 			RenderGame(1);
 
+#ifdef APPLY_FIXES
+			if (ModernSettings::IsCancelOpensShortPause())
+				MenuLoopWithShortPauseCancel();
+			else
+				MenuLoop();
+#else
 			MenuLoop();
+#endif
 		}
 
 		// FUNCTION: TOY2 0x00406CD0
@@ -1853,7 +1917,12 @@ namespace Toy2
 
 					AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 
+#ifdef APPLY_FIXES
+					// The countdowns overshoot below 0 once finished: only a running tally needs the long delay
+					if (tokenTimer > 0 || coinTimer > 0)
+#else
 					if (tokenTimer || coinTimer)
+#endif
 					{
 						timer = 120;
 						coinsShown = g_buzzActor.coinsCollected;
@@ -3376,6 +3445,11 @@ namespace Toy2
 		if (backgroundId)
 			LoadLevelWithFadeIn(backgroundId, 0);
 
+#ifdef APPLY_FIXES
+		// The wait covers the background card's fade; without a card it was a dead second before every movie
+		if (backgroundId)
+#endif
+		{
 		counter = 60;
 
 		do
@@ -3390,11 +3464,17 @@ namespace Toy2
 
 			--counter;
 		} while (counter);
+		}
 
 		if (backgroundId)
 			ShowLevelIntroScreen(backgroundId, 0);
 
+#ifdef APPLY_FIXES
+		// The "skip cutscenes" setting, as TOY2.INI's NOMPEG (the movie viewer plays nothing either)
+		if (g_mpegPlay || ModernSettings::IsSkipCutscenes())
+#else
 		if (g_mpegPlay)
+#endif
 			return 0;
 		else
 			return PlayMovie(movieId);
@@ -5306,7 +5386,12 @@ namespace Toy2
 			if (ModeSelect::EnumerateDrivers_T(ModeSelect::DeviceFilterCallback) < 0)
 				Logger::GetErrorHandler("C:\\projects\\toy2\\direct6.cpp", 103)("Unable to enumerate a suitable device");
 
+#ifdef APPLY_FIXES
+			// No graphics picker: the device is chosen, and the size and window come from the settings
+			Display::SelectDevice();
+#else
 			ModeSelect::Show();
+#endif
 
 			DrawingDevice::DDAppDevice* primaryDevice;
 			DrawingDevice::DDAppDevice::App* ddApp;
@@ -5342,12 +5427,20 @@ namespace Toy2
 				SetWindowPos(D3DApp::g_windowData.mainHwnd, 0, 0, 0, adjustedRect.right, adjustedRect.bottom, 2);
 			}
 
+#ifdef APPLY_FIXES
+			// Maximized would override the placement Display::InitDisplay gives the window
+			ShowWindow(D3DApp::g_windowData.mainHwnd, SW_SHOW);
+
+			if (Display::InitDisplay(D3DApp::g_windowData.mainHwnd, &ddApp->guid, primaryDevice, primaryDevice->primaryDisplayMode, fullscreenExclusive) >= 0)
+				g_modeSelectFinished = 1;
+#else
 			ShowWindow(D3DApp::g_windowData.mainHwnd, SW_SHOWMAXIMIZED);
 
 			if (DrawingDevice::CD3DFramework::Build(
 					D3DApp::g_windowData.mainHwnd, &ddApp->guid, primaryDevice, primaryDevice->primaryDisplayMode, fullscreenExclusive)
 				>= 0)
 				g_modeSelectFinished = 1;
+#endif
 		}
 	}
 
@@ -5400,6 +5493,10 @@ namespace Toy2
 			Nu3D::Font::SetTextClipRect(destRect->left, destRect->top, destRect->right - 1, destRect->bottom - 1);
 		}
 
+#ifdef APPLY_FIXES
+		// A window keeps the cursor (the mouse capture hides it while it plays)
+		if (Display::IsFullscreen())
+#endif
 		while (ShowCursor(FALSE) >= 0) {};
 
 		return 1;
@@ -5431,10 +5528,16 @@ namespace Toy2
 		SaveManager::g_save0Data.unkData1 = 1;
 		SaveManager::g_save0Data.unkData2 = 23;
 		SaveManager::g_save0Data.cameraType = SaveManager::CAMERA_PASSIVE | SaveManager::CAMERA_ACTIVE;
-		SaveManager::g_save0Data.musicVolume = 8;
-		SaveManager::g_save0Data.soundVolume = 8;
+#ifdef APPLY_FIXES
+		// The volume the game starts at, until a save sets its own (the sliders' 0 to 10; the original's is 8)
+		int32_t startupVolume = ModernSettings::GetStartupVolume();
+#else
+		const int32_t startupVolume = 8;
+#endif
+		SaveManager::g_save0Data.musicVolume = startupVolume;
+		SaveManager::g_save0Data.soundVolume = startupVolume;
 
-		AudioManager::SetVolumesProcessed(8, 8);
+		AudioManager::SetVolumesProcessed(startupVolume, startupVolume);
 
 	LBL_RESTART_GAME:
 
@@ -5457,6 +5560,10 @@ namespace Toy2
 
 		g_levelFileIndex = levelIdx;
 
+#ifdef APPLY_FIXES
+		// The "skip intro" setting: no intro videos (and MainMenu::Tick opens the main menu, not the title screen)
+		if (! ModernSettings::IsSkipIntro())
+#endif
 		if (! PlayMovieWithTransition(2, 0) && ! PlayMovieWithTransition(0, 0) && ! PlayMovieWithTransition(1, 0))
 			UnlockAndPlayMovie(0, 0, 1);
 
@@ -6248,6 +6355,95 @@ namespace Toy2
 	// GLOBAL: TOY2 0x00500EC8
 	int32_t g_controlDelay = 30;
 
+#ifdef APPLY_FIXES
+	// Not in the original game: the controller in the control configuration (ToyStory2Fix). The stick or D-pad moves
+	// up and down, with repeat; A changes, Start accepts and cancel cancels, as Space, Return and Escape do.
+	namespace ControlMenuPad
+	{
+		int32_t g_active;
+		uint64_t g_held; // controller inputs still held from the press that started editing
+		int32_t g_previous;
+		int32_t g_pressed;
+		DWORD g_repeatAt;
+
+		void BeginFrame()
+		{
+			uint64_t inputs = InputManager::g_joystickValid ? InputManager::g_joystickInputs : 0;
+			DWORD now = GetTickCount();
+			int32_t navigation = 0;
+
+			if (InputManager::g_joystickValid)
+				navigation = (InputManager::g_joystickDirectionFlags | InputManager::PadBindingActions((uint32_t)(inputs >> 32) & 15)) & (INPUT_UP | INPUT_DOWN);
+
+			int32_t down = navigation | (InputManager::g_buttonsPressed & INPUT_CANCEL) | ((inputs & 1) ? INPUT_JUMP : 0) | ((inputs & 0x80) ? INPUT_MENU : 0);
+
+			g_pressed = g_active ? down & ~g_previous : 0;
+
+			if (! g_active || navigation != (g_previous & (INPUT_UP | INPUT_DOWN)))
+				g_repeatAt = now + 350;
+			else if (navigation && (int32_t)(now - g_repeatAt) >= 0)
+			{
+				g_pressed |= navigation;
+				g_repeatAt = now + 120;
+			}
+
+			g_active = 1;
+			g_previous = down;
+		}
+
+		uint8_t KeyPressed(int32_t key)
+		{
+			uint8_t pressed = InputManager::IsKeyPressed(key); // always called: it keeps the key's previous state
+
+			if (! g_active)
+				return 0;
+
+			int32_t control = key == DIK_UP ? INPUT_UP
+				: key == DIK_DOWN			? INPUT_DOWN
+				: key == DIK_ESCAPE			? INPUT_CANCEL
+				: key == DIK_RETURN			? INPUT_MENU
+				: key == DIK_SPACE			? INPUT_JUMP
+											: 0;
+
+			if (g_pressed & control)
+				pressed = 0x80;
+
+			if (pressed && key == DIK_SPACE)
+				g_held = InputManager::g_joystickValid ? InputManager::g_joystickInputs : 0;
+
+			// The screen is closing: ignore the checks after this one
+			if (pressed && (key == DIK_ESCAPE || key == DIK_RETURN))
+				g_active = 0;
+
+			return pressed;
+		}
+
+		int32_t Capture()
+		{
+			int32_t key = InputManager::GetPressedInput();
+			uint64_t inputs = InputManager::g_joystickValid ? InputManager::g_joystickInputs : 0;
+
+			// Not the button that started editing, until it's let go
+			if (InputManager::g_joystickValid)
+				g_held &= inputs;
+
+			if (g_held)
+				return key == TOY_INPUT_ESC ? key : -1;
+
+			if (key == -1 || key == TOY_INPUT_DIRECTIONPAD)
+			{
+				for (int32_t i = 0; i < 6; i++)
+				{
+					if (inputs & (1ull << (32 + i)))
+						return TOY_INPUT_DPAD_UP + i;
+				}
+			}
+
+			return key;
+		}
+	}
+#endif
+
 	// FUNCTION: TOY2 0x0049C420
 	int32_t ShowControlConfig()
 	{
@@ -6263,6 +6459,10 @@ namespace Toy2
 		int32_t scrollIdx;
 		int32_t result = 0;
 		int32_t moreBelow = 0;
+
+#ifdef APPLY_FIXES
+		ControlMenuPad::BeginFrame();
+#endif
 
 		g_inputSuppressFrames = 30 / (int32_t)Renderer::g_frameDelta;
 
@@ -6311,7 +6511,17 @@ namespace Toy2
 #ifdef APPLY_FIXES
 					else if (controlName == -1)
 					{
-						Renderer::DrawMenuTextScaled(160, y, "none", 0, 0, 2048);
+						// A direction without a binding still moves on the D-pad
+						static const char* padNames[] = { "dpad up", "dpad right", "dpad down", "dpad left" };
+						const char* text = "none";
+
+						for (int32_t i = 0; i < 4; i++)
+						{
+							if (control->id == (INPUT_UP << i) && (InputManager::PadBindingActions(1u << i) & control->id))
+								text = padNames[i];
+						}
+
+						Renderer::DrawMenuTextScaled(160, y, (char*)text, 0, 0, 2048);
 					}
 #endif
 					else
@@ -6387,15 +6597,24 @@ namespace Toy2
 		}
 		else
 		{
+#ifdef APPLY_FIXES
+			Renderer::DrawMenuTextScaled(160, 178, "ABto select, jump to change", 0, 1, 1536);
+			Renderer::DrawMenuTextScaled(160, 186, "menu to accept, esc to cancel", 0, 1, 1536);
+#else
 			Renderer::DrawMenuTextScaled(160, 178, "ABto select, space to change", 0, 1, 1536);
 			Renderer::DrawMenuTextScaled(160, 186, "return to accept, esc to cancel", 0, 1, 1536);
+#endif
 		}
 
 		if (g_controlDelay <= 0)
 		{
 			if (g_controlEditing)
 			{
+#ifdef APPLY_FIXES
+				pressedInput = ControlMenuPad::Capture();
+#else
 				pressedInput = InputManager::GetPressedInput();
+#endif
 
 				if (pressedInput != TOY_INPUT_UNKNOWN && pressedInput != TOY_INPUT_DIRECTIONPAD)
 				{
@@ -6406,7 +6625,25 @@ namespace Toy2
 						{
 						LBL_ASSIGN_CONTROL_BINDING:
 							SaveManager::ClearBindByControlId((GameControlId)g_gameControls[g_controlSettingsScrollIndex].id);
+#ifdef APPLY_FIXES
+							// Controller buttons can be shared (B fires and cancels, ToyStory2Fix); keys and the mouse stay on
+							// one control, so binding the wheel to jump (alt) still takes it off zoom. When the table is
+							// full, the button comes off its other control too, or the new binding wouldn't fit.
+							{
+								int32_t bindings = 0;
+
+								for (int32_t i = 0; i < 38; i++)
+								{
+									if (SaveManager::g_save99Data.saveStructs[i].dInputCode != -1)
+										++bindings;
+								}
+
+								if (pressedInput < TOY_INPUT_JOY1 || pressedInput > TOY_INPUT_RIGHT_TRIGGER || bindings >= 38)
+									SaveManager::ClearBindByInputCode((ToyInputCodes)pressedInput);
+							}
+#else
 							SaveManager::ClearBindByInputCode((ToyInputCodes)pressedInput);
+#endif
 							g_controlDelay = 30;
 
 							SaveManager::AddInputEntry((ToyInputCodes)pressedInput, (GameControlId)g_gameControls[g_controlSettingsScrollIndex].id);
@@ -6447,7 +6684,11 @@ namespace Toy2
 			}
 			else
 			{
+#ifdef APPLY_FIXES
+				if (ControlMenuPad::KeyPressed(DIK_UP))
+#else
 				if (InputManager::IsKeyPressed(DIK_UP))
+#endif
 				{
 					if (g_controlSettingsScrollIndex)
 					{
@@ -6459,7 +6700,11 @@ namespace Toy2
 						--g_controlListTop;
 				}
 
+#ifdef APPLY_FIXES
+				if (ControlMenuPad::KeyPressed(DIK_DOWN))
+#else
 				if (InputManager::IsKeyPressed(DIK_DOWN))
+#endif
 				{
 					scrollIdx = g_controlSettingsScrollIndex;
 
@@ -6473,7 +6718,11 @@ namespace Toy2
 						++g_controlListTop;
 				}
 
+#ifdef APPLY_FIXES
+				if (ControlMenuPad::KeyPressed(DIK_ESCAPE))
+#else
 				if (InputManager::IsKeyPressed(DIK_ESCAPE))
+#endif
 				{
 					result = 1;
 					g_controlEditing = 0;
@@ -6487,7 +6736,11 @@ namespace Toy2
 					AudioManager::PlayOneShotSoundGlobal(2, 4608, 80, 80);
 				}
 
+#ifdef APPLY_FIXES
+				if (ControlMenuPad::KeyPressed(DIK_RETURN))
+#else
 				if (InputManager::IsKeyPressed(DIK_RETURN))
+#endif
 				{
 					result = 2;
 					g_controlEditing = 0;
@@ -6508,7 +6761,11 @@ namespace Toy2
 					AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 				}
 
+#ifdef APPLY_FIXES
+				if (ControlMenuPad::KeyPressed(DIK_SPACE))
+#else
 				if (InputManager::IsKeyPressed(DIK_SPACE))
+#endif
 				{
 					g_controlEditing = 1;
 					g_controlDelay = 30;
@@ -6792,6 +7049,11 @@ namespace Toy2
 	// FUNCTION: TOY2 0x0049FC60 [MATCHED]
 	int32_t TickSlide(int32_t widgetIndex)
 	{
+#ifdef APPLY_FIXES
+		// Its sprites follow, until the next widget's
+		Display::SetWidgetOrigin(widgetIndex);
+#endif
+
 		if (! g_isPaused)
 		{
 			if (g_hudWidgetTimers[widgetIndex] && (Camera::g_inCutscene & 1) == 0)
@@ -6847,6 +7109,11 @@ namespace Toy2
 		int32_t flicker;
 
 #ifdef APPLY_FIXES
+		// The HUD's sprites keep a 4:3 screen's proportions, each widget at its edge of the screen (Display::AdjustSprite).
+		// The FPS movement HUD is centred.
+		Display::g_narrow = 1;
+		Display::g_origin = 0.5f;
+
 		if (! g_isPaused)
 			FpsMovement::DrawHud();
 #endif
@@ -6997,7 +7264,11 @@ namespace Toy2
 				menu->row = selection;
 				int32_t top = ModernSettings::ScrollToSelection(menu, PAUSE_MODERN_VISIBLE_ROWS);
 
-				Renderer::DrawString(84, menu->page == ModernSettings::PAGE_PHYSICS ? "fps physics" : "modernization", 0x80, 0x80, 0, 0);
+				Renderer::DrawString(84,
+					menu->page == ModernSettings::PAGE_PHYSICS ? "fps physics"
+					: menu->page == ModernSettings::PAGE_FIXES ? "fixes"
+															   : "modernization",
+					0x80, 0x80, 0, 0);
 
 				for (int32_t i = 0; i < PAUSE_MODERN_VISIBLE_ROWS && top + i < count; i++)
 				{
@@ -7884,6 +8155,13 @@ namespace Toy2
 		g_unk52F2F8 = 0;
 		g_unk52AD64 = 0;
 
+#ifdef APPLY_FIXES
+		// The token slots kept their reveal timers across level loads: leaving while a token appeared showed a ghost
+		// token in the next level
+		for (int32_t slot = 0; slot < 5; ++slot)
+			Collectables::g_pickupSlots[slot].collectTimer = 0;
+#endif
+
 		InitializeLevelVariables(levelIndex);
 		Gadget::InitLevelUnlockGeometry();
 
@@ -8087,6 +8365,9 @@ namespace Toy2
 			UpdateFrameTimers();
 			RenderHUD();
 			Actor::PopulateActiveActors();
+#ifdef APPLY_FIXES
+			Display::g_narrow = 0; // the HUD is queued: RenderGame's full width sprites stretch
+#endif
 			Nullsub3();
 			RenderGame(1);
 		}
@@ -8408,7 +8689,14 @@ int32_t WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, char* cmdLine, int3
 
 	memset(&D3DApp::g_d3dAppI, 0, sizeof(D3DApp::g_d3dAppI));
 
+#ifdef APPLY_FIXES
+	// Display::SelectDevice needs the desktop's 32-bit modes (ToyStory2Fix; the original only allowed them from the
+	// registry's allow32bit)
+	D3DApp::g_no32bitColors = 0;
+	Display::ReadCommandLine();
+#else
 	D3DApp::g_no32bitColors = 1;
+#endif
 
 #ifdef APPLY_FIXES
 	// Without the disc's data next to the exe, ask for the disc or an ISO and copy it (ValidateInstall would only say

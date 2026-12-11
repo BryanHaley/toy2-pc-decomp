@@ -1,4 +1,5 @@
 #include "Toy2/LevelSelect.h"
+#include "Modern/Display.h"
 #include "Toy2/Toy2.h"
 #include "Toy2/Levels.h"
 #include "Renderer/Renderer.h"
@@ -782,6 +783,7 @@ namespace Toy2
 #ifdef APPLY_FIXES
 				// The level selector is drawn by the gameplay loop, but Enter should pick a level here
 				InputManager::g_enterSelectsInGame = 1;
+				Display::g_levelSelect = 1; // its sprites narrow about the frame's bars (Display::AdjustSprite)
 				Toy2::RenderGame(1);
 				InputManager::g_enterSelectsInGame = 0;
 #else
@@ -856,8 +858,14 @@ namespace Toy2
 				if (curLevel < maxLevelCursor && (blinkTimer & 63) < 48)
 					Renderer::Sprite::DrawTile(448, 112, 57, 1);
 
+#ifdef APPLY_FIXES
+				Display::g_levelSelect = 2; // the frame stretches with the screen
+#endif
 				Toy2::LevelSelect::DrawArrows();
 
+#ifdef APPLY_FIXES
+				Display::g_levelSelect = 0;
+#endif
 				Nullsub3();
 
 				if (warnTimercopy > 0 && (warnTimercopy & 63) > 24)

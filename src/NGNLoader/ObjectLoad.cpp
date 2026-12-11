@@ -430,7 +430,21 @@ namespace NGNLoader
 
 					if (vertexFlags & 240)
 					{
+#ifdef APPLY_FIXES
+						{
+							// Texture coordinates on texel edges flicker between texels: move them off once, at load
+							// (ToyStory2Fix's TextureFix)
+							size_t uvsRead = fread(&shapeVertex->coords, 4, 2, stream);
+
+							if (uvsRead > 0)
+								shapeVertex->coords.x += 1.0f / 65536.0f;
+
+							if (uvsRead > 1)
+								shapeVertex->coords.y += 1.0f / 65536.0f;
+						}
+#else
 						fread(&shapeVertex->coords, 4, 2, stream);
+#endif
 					}
 					else
 					{
@@ -861,7 +875,9 @@ namespace NGNLoader
 					int32_t size;
 
 					fread(&size, sizeof(int32_t), 1, stream);
-					ftell(stream);
+#ifndef APPLY_FIXES
+					ftell(stream); // its result unused: only a CRT lock and seek per shape chunk
+#endif
 
 					switch (chunkId)
 					{
@@ -895,7 +911,9 @@ namespace NGNLoader
 							break;
 					}
 
-					ftell(stream);
+#ifndef APPLY_FIXES
+					ftell(stream); // its result unused: only a CRT lock and seek per shape chunk
+#endif
 
 				} while (! stop && fread(&chunkId, sizeof(int32_t), 1, stream));
 			}

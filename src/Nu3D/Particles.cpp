@@ -1,4 +1,5 @@
 #include "Nu3D/Particles.h"
+#include "Modern/ModernSettings.h"
 #include "Toy2/Camera.h"
 #include "Toy2/Toy2.h"
 #include "Toy2/Lighting.h"
@@ -998,7 +999,13 @@ namespace Nu3D
 							else
 								value = (lifetime & 0xF) + 2;
 
+#ifdef APPLY_FIXES
+							// The divisor counts the two ticks of a 30 FPS update: count this update's ticks instead, so discs
+							// home as fast as at 30 FPS (ToyStory2Fix's DiskFix)
+							homingDivisor = ModernSettings::IsTickFixes() ? value + (int32_t)Renderer::g_frameDelta - 2 : value;
+#else
 							homingDivisor = value;
+#endif
 							homingScale = 6;
 						}
 
@@ -1452,7 +1459,29 @@ namespace Nu3D
 							Renderer::Shadows::g_shadowCount = shadowCount + 1;
 						}
 
+#ifdef APPLY_FIXES
+						// Enemy coins: at one tick per update a pair of updates gives the coin an extra tick of gravity, and a
+						// floor contact half way through. On the first tick of each pair, lift it by one tick of gravity (onto
+						// the floor if it's falling below it) and skip the contact, so it bounces as at 30 FPS (EnemyCoinFix).
+						int32_t lowerEdge; // declared without a value: the cases after this one jump past it
+						lowerEdge = particle->pos.y + 32 * particle->height;
+
+						if (Renderer::g_frameDelta == 1 && (particle->lifetime & 1) && ModernSettings::IsTickFixes())
+						{
+							int32_t lift = particle->yawAngle;
+							int32_t under = lowerEdge - lift - particle->groundHeightY;
+
+							if (under > 0 && particle->velY > 0)
+								lift += under;
+
+							particle->pos.y -= lift;
+							lowerEdge = particle->groundHeightY;
+						}
+
+						if (lowerEdge > particle->groundHeightY)
+#else
 						if (particle->pos.y + 32 * particle->height > particle->groundHeightY)
+#endif
 						{
 							value = particle->velY;
 							particle->pos.y = particle->groundHeightY - 32 * particle->height;

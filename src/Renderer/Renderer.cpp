@@ -14,6 +14,7 @@
 #include "Renderer/RenderQueue.h"
 #include "Toy2/D3DApp.h"
 #include "Renderer/ApplyFixes.h"
+#include "Modern/Display.h"
 #include "Logger.h"
 #include "Nullsub.h"
 #include "Nu3D/Nu3D.h"
@@ -592,7 +593,13 @@ namespace Renderer
 			Nu3D::Primitive::Destroy(Nu3D::g_primListHead);
 		}
 
+#ifdef APPLY_FIXES
+		// Later regional releases release the renderer's vertex buffers and materials here; this one calls an empty
+		// function, and every level load leaked them
+		ReleaseResources();
+#else
 		Nullsub8();
+#endif
 
 		NGNLoader::ReleaseAllTextures();
 		Nu3D::Light::DestroyAllLights();
@@ -1322,6 +1329,11 @@ namespace Renderer
 		else
 			preset = 2;
 
+#ifdef APPLY_FIXES
+		// Always the high detail preset (ToyStory2Fix's IncreaseRenderDistance)
+		preset = 2;
+#endif
+
 		SetRenderDistance(Toy2::g_viewportPresets[preset].nearDistance, Toy2::g_viewportPresets[preset].farDistance);
 
 		Nu3D::Camera::g_farLayerViewportLR = Toy2::g_viewportPresets[preset].viewportLR;
@@ -1330,7 +1342,9 @@ namespace Renderer
 		Nu3D::Camera::g_farLayerNearZ = Toy2::g_viewportPresets[preset].farLayerNearZ;
 
 #ifdef APPLY_FIXES
-		SetRenderDistance(1000000000.0f, 1000000000.0f);
+		// The level geometry is drawn at any distance. The far layer still starts at the preset's far distance, as in
+		// ToyStory2Fix: with it pinned out of reach too, far layer objects were never drawn.
+		SetRenderDistance(1000000000.0f, Toy2::g_viewportPresets[preset].farDistance);
 		Nu3D::Camera::g_cameraViewportTB = 3.402823466e+38f;
 #endif
 	}
@@ -1376,7 +1390,12 @@ namespace Renderer
 			g_parallaxTexFirstPixel.value = *textureData;
 			g_parallaxTexLastPixel.value = textureData[textureHeight * textureWidth - 1];
 
+#ifdef APPLY_FIXES
+			// The sky's tiles and scroll per turn, and its pitch, as on a 4:3 screen of the same height (ToyStory2Fix)
+			g_parallaxTexWidthRatio = (int32_t)bitmapWidth / (g_virtualScreenWidth / Display::g_aspectScale);
+#else
 			g_parallaxTexWidthRatio = (int32_t)bitmapWidth / g_virtualScreenWidth;
+#endif
 			g_parallaxTexHeightRatio = (int32_t)bitmapHeight / g_virtualScreenHeight;
 
 			// the yaw input is a 16-bit angle, work out how far it moved since last frame (accounting for wrap around)
@@ -1391,7 +1410,11 @@ namespace Renderer
 			if (verticalDelta < -32768)
 				verticalDelta += 65536;
 
+#ifdef APPLY_FIXES
+			g_parallaxScrollDelta = verticalDelta * 0.0000152587890625f * (4.1887903f * Display::g_aspectScale);
+#else
 			g_parallaxScrollDelta = verticalDelta * 0.0000152587890625f * 4.1887903f;
+#endif
 
 			double horizontalPos = (double)g_parallaxCurHorizScroll + g_parallaxScrollDelta;
 
@@ -1419,8 +1442,12 @@ namespace Renderer
 			}
 
 			g_parallaxHorizOffset = horizontalScroll * 0.0000152587890625f;
+#ifdef APPLY_FIXES
+			g_parallaxHorizOffset = (double)g_parallaxHorizOffset / (0.75 * 0.23873241f) + (double)RawLoader::g_backdrop.verticalOffset / g_virtualScreenHeight;
+#else
 			g_parallaxHorizOffset = (double)g_parallaxHorizOffset / ((double)Nu3D::Camera::g_primaryCamera->aspectHOverW * 0.23873241f)
 				+ (double)RawLoader::g_backdrop.verticalOffset / g_virtualScreenHeight;
+#endif
 		}
 	}
 
@@ -1891,6 +1918,41 @@ namespace Renderer
 		Renderer::BindTexture(texIndex);
 		DrawingDevice::DrawPrimitive(D3DPT_TRIANGLELIST, D3DFVF_0x1C4, vertices, 3, 16);
 	}
+
+#ifdef APPLY_FIXES
+	// FUNCTION: TOY2 0x004B9A70 (in later regional releases)
+	void ReleaseResources()
+	{
+		Nu3D::Patch::PatchVertices* buffers[] = { &g_FVF_14C_Buffer_2, &g_FVF_14C_Buffer_1, &g_FVF_152_Buffer };
+
+		for (int32_t i = 0; i < 3; ++i)
+		{
+			Nu3D::Patch::PatchVertices::ReleaseBuffer(buffers[i]);
+
+			if (buffers[i]->data.vertices)
+				free(buffers[i]->data.vertices);
+
+			buffers[i]->data.vertices = 0;
+		}
+
+		if (Nu3D::g_tex14Version3)
+			Nu3D::Material::ReleaseFromList(Nu3D::g_tex14Version3);
+
+		if (Nu3D::g_tex14Version2)
+			Nu3D::Material::ReleaseFromList(Nu3D::g_tex14Version2);
+
+		if (Nu3D::g_tex14Version1)
+			Nu3D::Material::ReleaseFromList(Nu3D::g_tex14Version1);
+
+		if (g_whiteMaterial)
+			Nu3D::Material::ReleaseFromList(g_whiteMaterial);
+
+		Nu3D::g_tex14Version3 = 0;
+		Nu3D::g_tex14Version2 = 0;
+		Nu3D::g_tex14Version1 = 0;
+		g_whiteMaterial = 0;
+	}
+#endif
 
 	// FUNCTION: TOY2 0x004B9A60
 	int32_t Set9F5FF8(int32_t value)

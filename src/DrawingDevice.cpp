@@ -3,6 +3,7 @@
 #include "NGNLoader/NGNLoader.h"
 #include "SoftwareRenderer.h"
 #include "Common.h"
+#include "Modern/Display.h"
 
 #include <STDIO.H>
 
@@ -323,7 +324,12 @@ namespace DrawingDevice
 		}
 		else
 		{
+#ifdef APPLY_FIXES
+			// The back buffer and the Blt source are the set render size, whatever the window's
+			SetRect(&m_rcViewportRect, 0, 0, Display::GetRenderWidth(), Display::GetRenderHeight());
+#else
 			GetClientRect(m_hWnd, &m_rcViewportRect);
+#endif
 
 			m_rcViewportRect.top += DrawingDevice::g_viewportTopOffset;
 			m_rcViewportRect.bottom = m_rcViewportRect.bottom - DrawingDevice::g_viewportBottomOffset;

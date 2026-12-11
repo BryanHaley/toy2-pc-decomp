@@ -20,7 +20,20 @@ namespace ModernSettings
 		SEPARATE_DOUBLE_JUMP = 0x400,	   // in FPS movement, only the double jump control double jumps
 		NO_AUTO_JUMP = 0x800,			   // in FPS movement, jump has to be pressed again to jump on landing
 		START_FIRST_PERSON = 0x1000,	   // levels (and respawns) start in the visor
+		// From ToyStory2Fix
+		SHOW_INTRO = 0x2000,	 // the intro videos and the title screen play at startup, as in the original
+		SKIP_CUTSCENES = 0x4000, // no cutscene videos (as TOY2.INI's NOMPEG)
+		WINDOWED = 0x8000,		 // a resizable window instead of borderless fullscreen
+		WIDE_ACTIVATION_RANGE = 0x10000, // at wide aspects, actors activate in the whole view instead of a 4:3 one
+		UNCAP_TEXTURE_SIZE = 0x20000,	 // textures past 256x256, up to what the device takes
+		NO_TICK_FIXES = 0x40000,		 // the game's own timing for things sized for 30 FPS (discs, Zurg, coins, fans, slopes)
+		CONVEYOR_FIX = 0x80000,			 // conveyor belts push per tick too (off by default, as in ToyStory2Fix)
+		INVERTED_VISOR_AIM = 0x100000,	 // the original visor aim keys and stick: up looks down
+		NO_RIGHT_STICK_CAMERA = 0x200000, // the controller's right stick doesn't turn the camera
+		CANCEL_OPENS_SHORT_PAUSE = 0x400000, // in the pause menu, cancel opens the short "continue / exit game" menu
 	};
+
+	const int32_t DEFAULT_STARTUP_VOLUME = 8; // the original's
 
 	const int32_t MIN_SENSITIVITY = 1;
 	const int32_t MAX_SENSITIVITY = 20;
@@ -50,6 +63,7 @@ namespace ModernSettings
 	{
 		PAGE_MAIN,
 		PAGE_PHYSICS,
+		PAGE_FIXES,
 	};
 
 	enum MainRows
@@ -67,7 +81,25 @@ namespace ModernSettings
 		ROW_JUMPSPEED,
 		ROW_VISOR_REFLECTION,
 		ROW_PHYSICS, // opens PAGE_PHYSICS
+		ROW_FIXES,	 // opens PAGE_FIXES
 		ROW_COUNT
+	};
+
+	// The options from ToyStory2Fix
+	enum FixRows
+	{
+		FIX_INTRO,
+		FIX_CUTSCENES,
+		FIX_STARTUP_VOLUME,
+		FIX_WINDOWED,
+		FIX_TEXTURES,
+		FIX_ACTIVATION,
+		FIX_TICK,
+		FIX_CONVEYOR,
+		FIX_INVERT_VISOR,
+		FIX_RIGHT_STICK,
+		FIX_SHORT_PAUSE,
+		FIX_COUNT
 	};
 
 	int32_t IsModernThirdPersonCamera();
@@ -83,6 +115,19 @@ namespace ModernSettings
 	int32_t IsJumpspeed();
 	int32_t IsVisorReflection();
 	float GetPhysics(int32_t which);
+	int32_t IsSkipIntro();
+	int32_t IsSkipCutscenes();
+	int32_t GetStartupVolume();
+	int32_t IsFullscreen();
+	int32_t GetResolutionWidth(); // 0: automatic
+	int32_t GetResolutionHeight();
+	int32_t IsOriginalActivationRange();
+	int32_t IsUncapTextureSize();
+	int32_t IsTickFixes();
+	int32_t IsConveyorFix();
+	int32_t IsUninvertedVisorAim();
+	int32_t IsRightStickCamera();
+	int32_t IsCancelOpensShortPause();
 
 	// Mouse counts to angle units (4096 per turn) for a base rate in 1/16ths of a unit per count at the default
 	// sensitivity, keeping the fraction in *remainder so slow movements aren't lost

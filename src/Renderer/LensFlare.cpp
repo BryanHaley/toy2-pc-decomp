@@ -1,4 +1,6 @@
 #include "Renderer/LensFlare.h"
+#include "Modern/Display.h"
+#include <math.h>
 #include "Renderer/Renderer.h"
 #include "Renderer/Sprite.h"
 #include "Nu3D/Camera.h"
@@ -199,14 +201,25 @@ namespace Renderer
 
 			Nu3D::Camera::TransformPointProjective(&outPoints, &inPoints, 1, 0);
 
+#ifdef APPLY_FIXES
+			// At wide aspects the flares are laid out on a 4:3 screen's canvas from the left edge, and dim and shrink with
+			// the distance from its centre (ToyStory2Fix)
+			float flareCanvas = Display::GetFlareCanvas(g_virtualScreenWidth);
+			float widthDiv = flareCanvas * outPoints.x;
+#else
 			float widthDiv = g_virtualScreenWidth * outPoints.x;
+#endif
 			int32_t screenX = (int32_t)(widthDiv / DrawingDevice::GetDestWidth());
 
 			float heightDiv = g_virtualScreenHeight * outPoints.y;
 			int32_t screenY = (int32_t)(heightDiv / DrawingDevice::GetDestHeight());
 
 			int32_t depth = (int32_t)(outPoints.z * 47950.0 + 50.0);
+#ifdef APPLY_FIXES
+			int32_t dx = (int32_t)floorf(flareCanvas / 2 + 0.5f) - screenX;
+#else
 			int32_t dx = 256 - screenX;
+#endif
 			int32_t dy = 128 - screenY;
 			int32_t x8 = 8 * screenX;
 			int32_t y8 = 8 * screenY;

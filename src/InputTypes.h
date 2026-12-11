@@ -24,6 +24,7 @@ enum GameControlId
 	INPUT_EXT_DUCK = 0x40000,		 // FPS movement
 	INPUT_EXT_ZOOM_IN = 0x80000,	 // the modern camera
 	INPUT_EXT_ZOOM_OUT = 0x100000,
+	INPUT_EXT_WALK = 0x200000, // FPS movement: Half-Life's +speed, moves at cl_movespeedkey (0.3) of the speed
 };
 
 enum DirectionInputState

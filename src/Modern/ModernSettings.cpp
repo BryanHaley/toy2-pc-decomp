@@ -52,6 +52,10 @@ namespace ModernSettings
 		{ "jump height", "jump", 100, 0, 500, 1, 10 },
 		{ "double jump height", "dbl jump", 142, 0, 1000, 1, 10 },
 		{ "physics fps", "fps", 100, 10, 1000, 1, 10 },
+		// Half-Life's floors stop being ground past 45.57 degrees (a normal of 0.7 up). Toy 2's past 60 (a normal of half
+		// up: its collision only counts a hit as a floor when the normal is under -8192 of -16384), which is the default.
+		// The minimum of 1 also turns the 0 that settings files from before this was added hold into the default.
+		{ "slippery slope angle", "slope", 60, 1, 89, 1, 5 },
 	};
 
 	SettingsFile g_settings;

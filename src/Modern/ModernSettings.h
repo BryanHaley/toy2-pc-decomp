@@ -42,6 +42,7 @@ namespace ModernSettings
 		PHYS_JUMP_HEIGHT,		 // not a cvar in Half-Life: its jump is a fixed 45 units
 		PHYS_DOUBLE_JUMP_HEIGHT, // Toy 2's double jump, the height above where the first jump left the ground
 		PHYS_FPS,				 // the rate the movement is simulated at, Half-Life's fps_max
+		PHYS_SLOPE_ANGLE,		 // floors steeper than this (degrees) aren't ground: you slide down them. Half-Life's is 45.57
 		PHYS_COUNT
 	};
 

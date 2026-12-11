@@ -2644,6 +2644,13 @@ namespace Toy2
 			return floorY;
 		}
 
+#ifdef APPLY_FIXES
+		// Not in the original game: Toy 2's push down slopes below (x, z), added up over a frame for FPS movement
+		int32_t g_nudge[2];
+		int32_t g_nudgeFrom[2];
+		int32_t g_nudgeNoted;
+#endif
+
 		// FUNCTION: TOY2 0x00484380
 		void ResolveCollisions(Toy2::BuzzActor* buzzActor, Vector3I* velocity, uint8_t* flags, int32_t index, int32_t halfStep)
 		{
@@ -2762,6 +2769,13 @@ namespace Toy2
 			if (flags[1] != 1)
 				goto LABEL_28;
 
+#ifdef APPLY_FIXES
+			// Noted, so FPS movement doesn't take the nudge down the slope for the collision blocking it
+			g_nudgeFrom[0] = velocity->x;
+			g_nudgeFrom[1] = velocity->z;
+			g_nudgeNoted = 1;
+#endif
+
 			contactSurfaceIndex = Collision::g_buzzCollisionStates[index].contactSurfaceIndex;
 
 			if (Collision::g_collisionMeshInstances[contactSurfaceIndex & 0x7FF].typeFlags != 8
@@ -2855,6 +2869,14 @@ namespace Toy2
 			}
 
 		LABEL_28:
+#ifdef APPLY_FIXES
+			if (g_nudgeNoted)
+			{
+				g_nudge[0] += velocity->x - g_nudgeFrom[0];
+				g_nudge[1] += velocity->z - g_nudgeFrom[1];
+				g_nudgeNoted = 0;
+			}
+#endif
 			radius = speed + 8000 * Collision::g_buzzCollisionStates[index].floorOffset / 4096 + 6272;
 
 			if (! index)
@@ -3447,11 +3469,13 @@ namespace Toy2
 			int32_t g_written[3];  // Buzz's velocity as this left it, to notice anything else changing it
 			int32_t g_intended[3]; // the move asked of the collision this frame
 			int32_t g_stick;	   // and the part of it that only holds Buzz to the ground
+			float g_stickDir[3];   // which way that pushes: into the floor
 			int32_t g_jumpedSinceGround;
 			int32_t g_floorUp; // the floor under Buzz after the last collision: how much it faces up (16384 flat)
 			int32_t g_spinHideTimer;
 			int32_t g_prevSpinTimer;
 			int32_t g_floorNear;
+			int32_t g_floorNormal[3]; // that floor's normal (16384 long, y negative facing up)
 
 			// The way a jump off a pole goes in first person: where WASD points from the view, or the view itself
 			int32_t GetPoleJumpYaw()
@@ -3482,8 +3506,20 @@ namespace Toy2
 			const float UNITS = FpsMovement::UNITS;
 			const int32_t MAX_MOVE = 30000; // Buzz's collision takes 16 bit moves
 
+			// Steeper than the slippery slope angle setting: not ground, as Half-Life's PM_CatagorizePosition takes a
+			// normal of 0.7 up (45.57 degrees)
+			int32_t IsFloorTooSteep()
+			{
+				float slopeAngle = ModernSettings::GetPhysics(ModernSettings::PHYS_SLOPE_ANGLE) * 3.14159265f / 180.0f;
+
+				return g_floorNear && g_floorUp < (int32_t)(cosf(slopeAngle) * 16384);
+			}
+
 			void SaveFloor(Toy2::BuzzActor* buzzActor)
 			{
+				g_floorNormal[0] = Collision::g_floorSlope.x;
+				g_floorNormal[1] = Collision::g_floorSlope.y;
+				g_floorNormal[2] = Collision::g_floorSlope.z;
 				g_floorUp = -Collision::g_floorSlope.y;
 				g_floorNear = abs(buzzActor->floorYPos - buzzActor->transform.pos.y) < 4096;
 			}
@@ -3566,7 +3602,7 @@ namespace Toy2
 				FpsMovement::g_driving = 1;
 
 				FpsMovement::Environment environment;
-				int32_t floorTooSteep = g_floorNear && g_floorUp < (int32_t)(0.7f * 16384);
+				int32_t floorTooSteep = IsFloorTooSteep();
 
 				environment.onGround = buzzActor->collisionFlags && ! floorTooSteep && player->velocity[2] <= 180;
 				environment.onEdge = environment.onGround && IsOnEdge(buzzActor, player);
@@ -3584,6 +3620,15 @@ namespace Toy2
 				FpsMovement::Command command;
 				float forwardSpeed = ModernSettings::GetPhysics(ModernSettings::PHYS_FORWARDSPEED);
 				float sideSpeed = ModernSettings::GetPhysics(ModernSettings::PHYS_SIDESPEED);
+
+				// Half-Life's +speed (CL_AdjustAngles/CL_BaseMove): the move keys give cl_movespeedkey of their speed
+				if (InputManager::g_extButtons & INPUT_EXT_WALK)
+				{
+					const float MOVE_SPEED_KEY = 0.3f;
+
+					forwardSpeed *= MOVE_SPEED_KEY;
+					sideSpeed *= MOVE_SPEED_KEY;
+				}
 				int32_t noInput = Camera::g_freezeBuzz || (actorFlags & 6) != 0;
 
 				memset(&command, 0, sizeof(command));
@@ -3644,15 +3689,39 @@ namespace Toy2
 					AudioManager::PlaySoundEffect(16, &g_buzzActor.transform.pos);
 				}
 
+				// Floors up to the slope angle setting take Toy 2's floor collision, past its own 60 degrees
+				{
+					float slopeAngle = ModernSettings::GetPhysics(ModernSettings::PHYS_SLOPE_ANGLE) * 3.14159265f / 180.0f;
+					int32_t limit = -(int32_t)(cosf(slopeAngle) * 16384);
+
+					Collision::g_floorNormalLimit = limit > -8192 ? limit : -8192;
+				}
+
+				g_nudge[0] = 0;
+				g_nudge[1] = 0;
+
 				// Half-Life's z is up, the world's y is down
 				float move[3] = { player->move[0] * UNITS, -(player->move[2] + player->feetShift) * UNITS, player->move[1] * UNITS };
 
 				g_stick = 0;
+				g_stickDir[0] = 0;
+				g_stickDir[1] = 1;
+				g_stickDir[2] = 0;
 
 				if (player->onGround && ! player->jumped)
 				{
+					// Into the floor along its normal: straight down, the collision would slide Buzz down slopes with it
+					if (g_floorNear && g_floorUp > 0)
+					{
+						g_stickDir[0] = -g_floorNormal[0] / 16384.0f;
+						g_stickDir[1] = -g_floorNormal[1] / 16384.0f;
+						g_stickDir[2] = -g_floorNormal[2] / 16384.0f;
+					}
+
 					g_stick = (int32_t)UNITS;
-					move[1] += g_stick;
+
+					for (int32_t i = 0; i < 3; i++)
+						move[i] += g_stick * g_stickDir[i];
 				}
 
 				for (int32_t i = 0; i < 3; i++)
@@ -3694,6 +3763,7 @@ namespace Toy2
 			{
 				FpsMovement::Player* player = &FpsMovement::g_player;
 
+				Collision::g_floorNormalLimit = -8192;
 				SaveFloor(buzzActor);
 
 				if (! FpsMovement::IsActive())
@@ -3724,12 +3794,46 @@ namespace Toy2
 					for (int32_t i = 0; i < 3; i++)
 						lost[i] = (float)(g_intended[i] - moved[i]);
 
+					// Toy 2's push down a slope (ResolveCollisions) moved Buzz too, it wasn't the collision blocking him
+					lost[0] += g_nudge[0];
+					lost[2] += g_nudge[1];
+
 					if (g_stick)
 					{
-						lost[1] -= g_stick;
+						// Take the push out, and none of what's left of it if the floor gave way under it
+						for (int32_t i = 0; i < 3; i++)
+							lost[i] -= g_stick * g_stickDir[i];
 
-						if (lost[1] < 0)
-							lost[1] = 0;
+						float into = lost[0] * g_stickDir[0] + lost[1] * g_stickDir[1] + lost[2] * g_stickDir[2];
+
+						if (into < 0)
+						{
+							for (int32_t i = 0; i < 3; i++)
+								lost[i] -= into * g_stickDir[i];
+						}
+
+						// The collision doesn't push Buzz back out quite the way the push went in, so a little of its sideways part is
+						// left over each frame: on a slope that crept him up it, shaking. Undo that leftover (only the push's, never the
+						// move asked for or Toy 2's nudge).
+						float stickX = g_stick * g_stickDir[0];
+						float stickZ = g_stick * g_stickDir[2];
+						float stickLength = sqrtf(stickX * stickX + stickZ * stickZ);
+
+						if (stickLength > 1)
+						{
+							float excessX = moved[0] - (g_intended[0] - stickX) - g_nudge[0];
+							float excessZ = moved[2] - (g_intended[2] - stickZ) - g_nudge[1];
+							float along = (excessX * stickX + excessZ * stickZ) / stickLength;
+
+							if (along > 0)
+							{
+								if (along > stickLength)
+									along = stickLength;
+
+								buzzActor->transform.pos.x -= (int32_t)floorf(along * stickX / stickLength + 0.5f);
+								buzzActor->transform.pos.z -= (int32_t)floorf(along * stickZ / stickLength + 0.5f);
+							}
+						}
 					}
 
 					float length = sqrtf(lost[0] * lost[0] + lost[1] * lost[1] + lost[2] * lost[2]);
@@ -3744,9 +3848,7 @@ namespace Toy2
 					// clipping against a slope gave. Over 180 up is never on the ground, which keeps jumps.
 					if (buzzActor->collisionFlags && player->velocity[2] <= 180)
 					{
-						int32_t steep = g_floorNear && g_floorUp < (int32_t)(0.7f * 16384);
-
-						if (! steep)
+						if (! IsFloorTooSteep())
 							player->velocity[2] = 0;
 					}
 				}

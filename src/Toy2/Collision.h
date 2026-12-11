@@ -156,6 +156,11 @@ namespace Toy2
 		extern int32_t g_unk728DA0[96];
 		extern int16_t g_groundContactMeshIdx;
 		extern Vector3I16 g_floorSlope;
+#ifdef APPLY_FIXES
+		// Not in the original game: how far up a hit's normal must face for the collision to treat it as a floor (-8192,
+		// half of straight up, is 60 degrees). FPS movement raises it while it moves Buzz, for its slope angle setting.
+		extern int32_t g_floorNormalLimit;
+#endif
 		extern Vector3I16 g_floorSlopePrev;
 		extern uint8_t* g_unk72871C;
 		extern int32_t g_unk7290F0[8];

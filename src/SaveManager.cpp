@@ -118,17 +118,32 @@ namespace SaveManager
 	}
 
 #ifdef APPLY_FIXES
-	// Double jump on Left Shift, apart from jump, so "separate double jump" keeps it off Space and the wheel
-	void AddDoubleJumpDefault()
+	// Walk on Left Shift, as in Half-Life. Double jump and the second jump binding start unbound.
+	void AddWalkDefault()
 	{
-		if (GetInputCodeByControlId(INPUT_EXT_DOUBLE_JUMP) == -1 && GetControlSettingId(TOY_INPUT_LSHIFT) == -1)
-			AddInputEntry(TOY_INPUT_LSHIFT, INPUT_EXT_DOUBLE_JUMP);
+		if (GetInputCodeByControlId(INPUT_EXT_WALK) == -1 && GetControlSettingId(TOY_INPUT_LSHIFT) == -1)
+			AddInputEntry(TOY_INPUT_LSHIFT, INPUT_EXT_WALK);
+	}
+
+	// Left Shift used to be the double jump default: it walks now
+	void MoveLeftShiftToWalk()
+	{
+		for (int32_t i = 0; i < 38; i++)
+		{
+			if (g_save99Data.saveStructs[i].dInputCode == TOY_INPUT_LSHIFT && g_save99Data.saveStructs[i].gameControlId == INPUT_EXT_DOUBLE_JUMP)
+			{
+				g_save99Data.saveStructs[i].dInputCode = -1;
+				g_save99Data.saveStructs[i].gameControlId = 0;
+			}
+		}
+
+		AddWalkDefault();
 	}
 
 	// The controls added with FPS movement
 	void AddExtendedDefaults()
 	{
-		AddDoubleJumpDefault();
+		AddWalkDefault();
 
 		if (GetControlSettingId(TOY_INPUT_LCONTROL) == -1)
 			AddInputEntry(TOY_INPUT_LCONTROL, INPUT_EXT_DUCK);
@@ -170,7 +185,13 @@ namespace SaveManager
 				}
 			}
 
-			AddDoubleJumpDefault();
+			MoveLeftShiftToWalk();
+			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
+			SaveToFile(99, 0);
+		}
+		else if (g_save99Data.unused1 == CONTROLS_VERSION_MODERN_3)
+		{
+			MoveLeftShiftToWalk();
 			g_save99Data.unused1 = CONTROLS_VERSION_MODERN;
 			SaveToFile(99, 0);
 		}

@@ -6203,7 +6203,7 @@ namespace Toy2
 	// GLOBAL: TOY2 0x00500E58
 #ifdef APPLY_FIXES
 	// Not in the original game: the controls past the 16 bit button state (see INPUT_EXT_*)
-	GameControl g_gameControls[19] = {
+	GameControl g_gameControls[20] = {
 #else
 	GameControl g_gameControls[14] = {
 #endif
@@ -6212,6 +6212,10 @@ namespace Toy2
 		{ 128, "left" },
 		{ 32, "right" },
 		{ 16384, "jump" },
+#ifdef APPLY_FIXES
+		{ INPUT_EXT_JUMP2, "jump (alt)" },
+		{ INPUT_EXT_DOUBLE_JUMP, "double jump" },
+#endif
 		{ 32768, "fire" },
 		{ 8192, "spin" },
 		{ 256, "camera left" },
@@ -6221,9 +6225,8 @@ namespace Toy2
 		{ 8, "menu" },
 		{ 4096, "cancel" },
 #ifdef APPLY_FIXES
-		{ INPUT_EXT_JUMP2, "jump 2" },
-		{ INPUT_EXT_DOUBLE_JUMP, "double jump" },
 		{ INPUT_EXT_DUCK, "duck" },
+		{ INPUT_EXT_WALK, "walk" },
 		{ INPUT_EXT_ZOOM_IN, "zoom in" },
 		{ INPUT_EXT_ZOOM_OUT, "zoom out" },
 #endif

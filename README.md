@@ -127,9 +127,10 @@ The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebou
 | --- | --- |
 | Move | W A S D (the arrow keys always work too) |
 | Jump | Space |
-| Double jump (FPS movement, with "separate double jump") | Left Shift |
+| Jump (alt) (a second jump binding) | none |
+| Double jump (FPS movement, with "separate double jump") | none |
 | Duck (FPS movement) | Left Ctrl |
-| Jump 2 (a second jump binding) | none |
+| Walk (FPS movement, Half-Life's walk: 0.3 of the speed) | Left Shift |
 | Zoom in / out (modern camera) | Wheel up / wheel down |
 | Fire | Left mouse |
 | Spin attack | Right mouse |
@@ -138,7 +139,7 @@ The defaults are modernized (`src/SaveManager.cpp`), and everything can be rebou
 | Rotate camera | Delete / Page Down |
 | Pause | Escape |
 
-The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or down to **jump 2** (which takes it off zoom), and each notch is a separate press. Control saves made with the original defaults are reset to these once; saves from the earlier modern defaults keep their bindings, gain the new ones, and have double jump moved off Space. Enter selects in menus as well as Space (Enter doesn't jump in play).
+The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or down to **jump (alt)** (which takes it off zoom), and each notch is a separate press. Control saves made with the original defaults are reset to these once; saves from the earlier modern defaults keep their bindings, gain the new ones, and have double jump moved off Space, and Left Shift moved from double jump to walk. Enter selects in menus as well as Space (Enter doesn't jump in play).
 
 ### Modernization settings
 
@@ -153,7 +154,7 @@ The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or d
 | Camera collision | The modern camera moves in front of walls and floors, so it can't see outside the level | The camera passes through walls |
 | FPS movement | Buzz moves in the visor with Half-Life's player movement (below) | Buzz stands still in the visor, as in the original |
 | Start in first person | Off by default. On: levels start, and Buzz respawns, in the visor | |
-| Separate double jump | Off by default: with FPS movement, pressing jump again in the air double jumps. On: only the double jump control double jumps, so jump (or a wheel bound to jump 2) can bunnyhop without wasting it | |
+| Separate double jump | Off by default: with FPS movement, pressing jump again in the air double jumps. On: only the double jump control double jumps, so jump (or a wheel bound to jump (alt)) can bunnyhop without wasting it | |
 | Auto jump | On by default. With FPS movement, holding jump jumps again the moment Buzz lands (pogo jumping) | Off: jump has to be let go and pressed again, as in Half-Life |
 | Speedometer | Off by default. With FPS movement, the horizontal speed in Half-Life units at the bottom of the visor, like Bunnymod XT's `bxt_hud_speedometer` | |
 | Jumpspeed | Off by default. With FPS movement, the horizontal speed at the last takeoff, above the speedometer, flashing green when faster than the jump before and red when slower, like `bxt_hud_jumpspeed` | |
@@ -180,6 +181,7 @@ FPS movement physics, with Half-Life's defaults (1 Half-Life unit is 192 Toy 2 u
 | jump height | 100 | Toy 2's jump; Half-Life's is a fixed 45, too low for the stairs Buzz jumps |
 | double jump height | 142 | Toy 2's double jump |
 | physics fps | 100 | The rate the movement is stepped at |
+| slippery slope angle | 60 | Floors steeper than this many degrees aren't ground: you slide down them, or surf. 60 is where Toy 2's third person stops counting a floor as ground; Half-Life's is a fixed 45.6 |
 
 Collision is still Buzz's (a sphere, not Half-Life's box), so edges and corners feel a little different, ducking lowers the view but doesn't make Buzz shorter, and there is no jumping out of water onto a ledge.
 

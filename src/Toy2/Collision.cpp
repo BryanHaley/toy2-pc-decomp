@@ -101,6 +101,10 @@ namespace Toy2
 		// GLOBAL: TOY2 0x00728698
 		Vector3I16 g_floorSlope;
 
+#ifdef APPLY_FIXES
+		int32_t g_floorNormalLimit = -8192;
+#endif
+
 		// GLOBAL: TOY2 0x00729118
 		Vector3I16 g_floorSlopePrev;
 
@@ -1678,7 +1682,11 @@ namespace Toy2
 				}
 
 				// the 16 bit value of the hit flags is what was tested above, the full value is used below
+#ifdef APPLY_FIXES
+				if (normalY < g_floorNormalLimit)
+#else
 				if (normalY < -8192)
+#endif
 				{
 					// a floor
 					dot = (normalZ * velZ + normalY * velY + rayQuery.hitNormal.x * velX) / -2048;
@@ -1891,7 +1899,11 @@ namespace Toy2
 				if (rayQuery.hitFlags != -1 && (uint8_t)g_collisionMeshInstances[rayQuery.hitFlags & 0x7FF].unk != 0xFF)
 					a4->collisionQuality = (a4->collisionQuality & 0xFF00) | (uint8_t)g_collisionMeshInstances[rayQuery.hitFlags & 0x7FF].unk;
 
+#ifdef APPLY_FIXES
+				if (normalY >= g_floorNormalLimit)
+#else
 				if (normalY >= -8192)
+#endif
 					return 2;
 
 				a4->contactSurfaceData = (int32_t)rayQuery.hitFace;

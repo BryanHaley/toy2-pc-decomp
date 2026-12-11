@@ -5,7 +5,7 @@
 
 #ifdef APPLY_FIXES
 	// Saves live in a "save" folder next to toy2.exe
-	#define TOY2_SAVE_FILE_FORMAT "save\Toy2%02d.sav"
+	#define TOY2_SAVE_FILE_FORMAT "save\\Toy2%02d.sav"
 #else
 	#define TOY2_SAVE_FILE_FORMAT "Toy2%02d.sav"
 #endif

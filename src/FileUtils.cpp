@@ -145,19 +145,30 @@ namespace FileUtils
 		SetCurrentDirectoryA(g_cdPathRegValue);
 		strcat(g_pathRegValue, "data\\");
 
-		// Saves go in "save\" (TOY2_SAVE_FILE_FORMAT). Move any from older builds that kept them next to the exe.
+		// Saves go in "save\" (TOY2_SAVE_FILE_FORMAT). Move any that older builds left next to the exe:
+		// - "Toy2NN.sav", from before the save folder: only where the folder has none yet
+		// - "saveToy2NN.sav", from builds whose save path lost its backslash: these are the latest, so they replace
 		CreateDirectoryA("save", 0);
 
-		WIN32_FIND_DATAA findData;
-		HANDLE findHandle = FindFirstFileA("Toy2??.sav", &findData);
+		const char* strayPatterns[] = { "Toy2??.sav", "saveToy2??.sav" };
 
-		if (findHandle != INVALID_HANDLE_VALUE)
+		for (int32_t pattern = 0; pattern < 2; pattern++)
 		{
+			WIN32_FIND_DATAA findData;
+			HANDLE findHandle = FindFirstFileA(strayPatterns[pattern], &findData);
+
+			if (findHandle == INVALID_HANDLE_VALUE)
+				continue;
+
 			do
 			{
+				// The name in the folder drops the "save" prefix
+				const char* saveName = pattern ? findData.cFileName + 4 : findData.cFileName;
 				char movedSavePath[MAX_PATH];
-				sprintf(movedSavePath, "save\\%s", findData.cFileName);
-				MoveFileA(findData.cFileName, movedSavePath);
+				sprintf(movedSavePath, "save\\%s", saveName);
+
+				if (MoveFileExA(findData.cFileName, movedSavePath, pattern ? MOVEFILE_REPLACE_EXISTING : 0))
+					Logger::Log("ValidateInstall : moved %s to %s\n", findData.cFileName, movedSavePath);
 			} while (FindNextFileA(findHandle, &findData));
 
 			FindClose(findHandle);

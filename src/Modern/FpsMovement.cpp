@@ -51,6 +51,13 @@ namespace FpsMovement
 
 	float Physics(int32_t which) { return ModernSettings::GetPhysics(which); }
 
+	// Quicksand, as Buzz's own movement has it (UpdateBuzzMovement, UpdateJumpAndGravity): he stands on it, sinks at
+	// most 64 a tick (20 units a second), and moves at 256 of his 896. The friction is as much more as still lets him
+	// get up to that speed (ground friction past 2x stops Half-Life's accelerate from moving at all).
+	const float QUICKSAND_SINK_SPEED = 64 * 60 / UNITS;
+	const float QUICKSAND_SPEED_SCALE = 256.0f / 896.0f;
+	const float QUICKSAND_FRICTION = 1.5f;
+
 	int32_t IsActive() { return ModernSettings::IsFpsMovement() && (Toy2::Camera::g_cameraState == 3 || Toy2::Camera::g_cameraState == 4); }
 
 	void SetVelocityFromWorld(Player* player, int32_t velX, int32_t velY, int32_t velZ)
@@ -208,7 +215,10 @@ namespace FpsMovement
 		if (speed < 0.1f)
 			return;
 
-		float friction = Physics(ModernSettings::PHYS_FRICTION) * step->environment->friction;
+		float friction = Physics(ModernSettings::PHYS_FRICTION);
+
+		if (step->environment->quicksand)
+			friction *= QUICKSAND_FRICTION;
 
 		// Half-Life traces 34 units down, 16 ahead: nothing there means a drop-off
 		if (step->environment->onEdge)
@@ -500,6 +510,12 @@ namespace FpsMovement
 		if (player->velocity[2] > 180)
 			player->onGround = 0;
 
+		// Quicksand holds Buzz up unless he's going up out of it (as supportGraceTimer while gravityVel >= 0)
+		int32_t quicksand = step->environment->quicksand;
+
+		if (quicksand && player->velocity[2] <= 0)
+			player->onGround = 1;
+
 		Duck(step);
 
 		int32_t inWater = step->environment->waterLevel >= 2;
@@ -547,6 +563,16 @@ namespace FpsMovement
 
 		if (player->onGround)
 			player->velocity[2] = 0;
+
+		if (quicksand)
+		{
+			// Rising out of it, the fall is still slowed; standing on it, Buzz goes down at the sinking speed
+			if (player->velocity[2] < -QUICKSAND_SINK_SPEED)
+				player->velocity[2] = -QUICKSAND_SINK_SPEED;
+
+			if (player->onGround)
+				player->move[2] -= QUICKSAND_SINK_SPEED * step->frameTime;
+		}
 	}
 
 	// Bunnymod XT's jumpspeed: the horizontal speed just before leaving the ground (vertical speed going from zero
@@ -610,6 +636,9 @@ namespace FpsMovement
 
 		if (command->maxSpeed > 0 && command->maxSpeed < maxSpeed)
 			maxSpeed = command->maxSpeed;
+
+		if (environment->quicksand)
+			maxSpeed *= QUICKSAND_SPEED_SCALE;
 
 		// Half-Life steps in whole milliseconds (fps_max 100: 10 ms)
 		float msec = floorf(1000.0f / Physics(ModernSettings::PHYS_FPS) + 0.5f);

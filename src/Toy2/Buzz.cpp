@@ -3675,10 +3675,8 @@ namespace Toy2
 				environment.onEdge = environment.onGround && IsOnEdge(buzzActor, player);
 				environment.waterLevel = GetWaterLevel(buzzActor, player);
 
-				// Quicksand (Toy 2's fluids past water) drags a little more
-				const float QUICKSAND_FRICTION = 1.5f;
-
-				environment.friction = ((actorFlags & 0x100) != 0 && g_currentFluidType >= 2) ? QUICKSAND_FRICTION : 1.0f;
+				// Quicksand: Toy 2's fluids past water, with Buzz under the surface (UpdateBuzzMovement's flag 0x100)
+				environment.quicksand = (actorFlags & 0x100) != 0 && g_currentFluidType >= 2;
 
 				if (environment.onGround)
 				{

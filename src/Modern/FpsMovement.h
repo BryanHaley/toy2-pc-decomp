@@ -38,7 +38,7 @@ namespace FpsMovement
 		int32_t onGround;
 		int32_t onEdge;		// no ground 16 units ahead (Half-Life's edgefriction)
 		int32_t waterLevel; // 0 dry, 1 feet, 2 waist, 3 eyes
-		float friction;		// the ground's friction, as Half-Life's pev->friction (1 normally)
+		int32_t quicksand;	// in quicksand (Toy 2's fluids past water): standing on it, sinking slowly, slowed down
 		int32_t canDoubleJump;
 		float risenSinceTakeoff; // units above where the last jump left the ground
 	};

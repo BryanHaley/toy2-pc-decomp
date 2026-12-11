@@ -5,6 +5,7 @@
 	#include "Renderer/Renderer.h"
 	#include "Toy2/Toy2.h"
 	#include "DrawingDevice.h"
+	#include "Modern/ModernSettings.h"
 	#include "Version.h"
 	#include <windows.h>
 	#include <stdio.h>
@@ -32,11 +33,18 @@ namespace Renderer
 				QueryPerformanceCounter(&nextFrameTime);
 			}
 
-			// Gameplay speed is expressed in 1/60s steps, 2 in demo mode
-			int32_t frameSteps = Toy2::g_demoMode ? 2 : 1;
+			// Gameplay speed is expressed in 1/60s steps, 2 in demo mode. Under the 60 fps limit setting, a frame takes
+			// as many steps as keep the game at 60 a second: 1 or 2.
+			static int32_t stepRemainder = 0;
+			int32_t fpsLimit = Toy2::g_demoMode ? 30 : ModernSettings::GetFpsLimit();
+
+			stepRemainder += 60;
+			int32_t frameSteps = stepRemainder / fpsLimit;
+			stepRemainder -= frameSteps * fpsLimit;
+
 			g_frameDelta = frameSteps;
 
-			int64_t frameTicks = frequency.QuadPart * frameSteps / 60;
+			int64_t frameTicks = frequency.QuadPart / fpsLimit;
 			nextFrameTime.QuadPart += frameTicks;
 
 			LARGE_INTEGER now;

@@ -24,6 +24,7 @@ namespace ModernSettings
 		int32_t startupVolume; // 0 to 10, the volume sliders' range; the game starts at it until a save sets its own
 		int32_t resolutionWidth; // the render size, 0 for automatic (from the monitor)
 		int32_t resolutionHeight;
+		int32_t fpsLimit; // MIN_FPS_LIMIT to MAX_FPS_LIMIT
 	};
 
 	// The size of a file with everything up to and including a field
@@ -91,6 +92,7 @@ namespace ModernSettings
 		g_settings.magic = SETTINGS_MAGIC;
 		g_settings.mouseSensitivity = DEFAULT_SENSITIVITY;
 		g_settings.startupVolume = DEFAULT_STARTUP_VOLUME;
+		g_settings.fpsLimit = MAX_FPS_LIMIT;
 		ResetPhysics();
 
 		SettingsFile loaded;
@@ -131,6 +133,9 @@ namespace ModernSettings
 				g_settings.resolutionWidth = loaded.resolutionWidth;
 				g_settings.resolutionHeight = loaded.resolutionHeight;
 			}
+
+			if (size >= SETTINGS_SIZE_TO(fpsLimit) && loaded.magic == SETTINGS_MAGIC && loaded.fpsLimit >= MIN_FPS_LIMIT && loaded.fpsLimit <= MAX_FPS_LIMIT)
+				g_settings.fpsLimit = loaded.fpsLimit;
 		}
 
 		if (g_settings.mouseSensitivity < MIN_SENSITIVITY || g_settings.mouseSensitivity > MAX_SENSITIVITY)
@@ -191,6 +196,46 @@ namespace ModernSettings
 	int32_t GetStartupVolume() { return Get()->startupVolume; }
 
 	int32_t IsFullscreen() { return (Get()->flags & WINDOWED) == 0; }
+
+	int32_t GetDisplayMode()
+	{
+		if (Get()->flags & WINDOWED)
+			return DISPLAY_WINDOWED;
+
+		return (Get()->flags & EXCLUSIVE_FULLSCREEN) ? DISPLAY_EXCLUSIVE : DISPLAY_BORDERLESS;
+	}
+
+	void SetDisplay(int32_t mode, int32_t width, int32_t height)
+	{
+		SettingsFile* settings = Get();
+
+		settings->flags &= ~(WINDOWED | EXCLUSIVE_FULLSCREEN);
+
+		if (mode == DISPLAY_WINDOWED)
+			settings->flags |= WINDOWED;
+		else if (mode == DISPLAY_EXCLUSIVE)
+			settings->flags |= EXCLUSIVE_FULLSCREEN;
+
+		settings->resolutionWidth = width;
+		settings->resolutionHeight = height;
+		Save();
+	}
+
+	int32_t IsVsync() { return (Get()->flags & VSYNC) != 0; }
+
+	void SetVsync(int32_t on)
+	{
+		Get()->flags = on ? Get()->flags | VSYNC : Get()->flags & ~VSYNC;
+		Save();
+	}
+
+	int32_t GetFpsLimit() { return Get()->fpsLimit; }
+
+	void SetFpsLimit(int32_t limit)
+	{
+		Get()->fpsLimit = limit < MIN_FPS_LIMIT ? MIN_FPS_LIMIT : limit > MAX_FPS_LIMIT ? MAX_FPS_LIMIT : limit;
+		Save();
+	}
 
 	int32_t GetResolutionWidth() { return Get()->resolutionWidth; }
 
@@ -282,10 +327,6 @@ namespace ModernSettings
 					return buffer;
 
 				// Restart to apply
-				case FIX_WINDOWED:
-					sprintf(buffer, shortText ? "windowed %s*" : "windowed %s (restart)", OnOff(WINDOWED, 0));
-					return buffer;
-
 				case FIX_TEXTURES:
 					sprintf(buffer, shortText ? "big textures %s*" : "uncapped textures %s (restart)", OnOff(UNCAP_TEXTURE_SIZE, 0));
 					return buffer;
@@ -528,7 +569,7 @@ namespace ModernSettings
 		else if (menu->page == PAGE_FIXES && (pressed & (INPUT_LEFT | INPUT_RIGHT)) != 0)
 		{
 			static const uint32_t toggles[FIX_COUNT] = {
-				SHOW_INTRO, SKIP_CUTSCENES, 0, WINDOWED, UNCAP_TEXTURE_SIZE, WIDE_ACTIVATION_RANGE, NO_TICK_FIXES, CONVEYOR_FIX, INVERTED_VISOR_AIM, NO_RIGHT_STICK_CAMERA, CANCEL_OPENS_SHORT_PAUSE,
+				SHOW_INTRO, SKIP_CUTSCENES, 0, UNCAP_TEXTURE_SIZE, WIDE_ACTIVATION_RANGE, NO_TICK_FIXES, CONVEYOR_FIX, INVERTED_VISOR_AIM, NO_RIGHT_STICK_CAMERA, CANCEL_OPENS_SHORT_PAUSE,
 			};
 
 			if (toggles[menu->row])

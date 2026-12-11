@@ -9,8 +9,12 @@
 	#include "Renderer/LensFlare.h"
 	#include "Renderer/Renderer.h"
 	#include "Toy2/Toy2.h"
+	#include "Toy2/D3DApp.h"
+	#include "SaveManager.h"
 	#include <float.h>
 	#include <math.h>
+	#include <stdio.h>
+	#include <wchar.h>
 	#include <shellapi.h>
 	#include <shobjidl.h>
 
@@ -30,14 +34,16 @@ namespace Display
 	int32_t g_levelSelect;
 
 	// -1: not given on the command line
-	int32_t g_commandLineFullscreen = -1;
+	int32_t g_commandLineMode = -1;
 	int32_t g_commandLineWidth = -1;
 	int32_t g_commandLineHeight = -1;
 
-	// The size the display was built at (the automatic one worked out)
+	// The size the display was built at (the automatic one worked out), and how
 	int32_t g_width;
 	int32_t g_height;
-	int32_t g_fullscreen = 1;
+	int32_t g_mode = ModernSettings::DISPLAY_BORDERLESS;
+	int32_t g_fullscreen = 1; // borderless: the window covers the monitor, with bars around the picture
+	HWND g_hwnd;
 
 	void ReadCommandLine()
 	{
@@ -49,10 +55,12 @@ namespace Display
 
 		for (int32_t i = 1; i < count; i++)
 		{
-			if (! _wcsicmp(args[i], L"--fullscreen"))
-				g_commandLineFullscreen = 1;
+			if (! _wcsicmp(args[i], L"--fullscreen") || ! _wcsicmp(args[i], L"--borderless"))
+				g_commandLineMode = ModernSettings::DISPLAY_BORDERLESS;
+			else if (! _wcsicmp(args[i], L"--exclusive"))
+				g_commandLineMode = ModernSettings::DISPLAY_EXCLUSIVE;
 			else if (! _wcsicmp(args[i], L"--windowed"))
-				g_commandLineFullscreen = 0;
+				g_commandLineMode = ModernSettings::DISPLAY_WINDOWED;
 			else if (! _wcsicmp(args[i], L"-w") && i + 1 < count)
 				g_commandLineWidth = _wtoi(args[++i]);
 			else if (! _wcsicmp(args[i], L"-h") && i + 1 < count)
@@ -62,7 +70,11 @@ namespace Display
 		LocalFree(args);
 	}
 
-	int32_t IsFullscreen() { return g_commandLineFullscreen >= 0 ? g_commandLineFullscreen : ModernSettings::IsFullscreen(); }
+	int32_t GetMode() { return g_commandLineMode >= 0 ? g_commandLineMode : ModernSettings::GetDisplayMode(); }
+
+	int32_t GetCurrentMode() { return g_mode; }
+
+	int32_t IsFullscreen() { return GetMode() != ModernSettings::DISPLAY_WINDOWED; }
 
 	int32_t GetWidth() { return g_commandLineWidth >= 0 ? g_commandLineWidth : ModernSettings::GetResolutionWidth(); }
 
@@ -99,31 +111,34 @@ namespace Display
 
 	// The largest common mode the monitor fits (16:9 in fullscreen, 4:3 smaller than the monitor in a window), unless a
 	// size is set
-	void SetAutoResolution(const RECT& monitor)
+	void ResolveSize(int32_t mode, int32_t width, int32_t height, const RECT& monitor, int32_t* outWidth, int32_t* outHeight)
 	{
 		int32_t monitorWidth = monitor.right - monitor.left;
 		int32_t monitorHeight = monitor.bottom - monitor.top;
 
-		g_width = GetWidth();
-		g_height = GetHeight();
-
-		if (g_width > 0 || g_height > 0)
+		if (width > 0 || height > 0)
 		{
-			if (g_width <= 0)
-				g_width = monitorWidth;
-
-			if (g_height <= 0)
-				g_height = monitorHeight;
-
+			*outWidth = width > 0 ? width : monitorWidth;
+			*outHeight = height > 0 ? height : monitorHeight;
 			return;
 		}
+
+		// Exclusive fullscreen: the monitor's own mode
+		if (mode == ModernSettings::DISPLAY_EXCLUSIVE)
+		{
+			*outWidth = monitorWidth;
+			*outHeight = monitorHeight;
+			return;
+		}
+
+		int32_t fullscreen = mode != ModernSettings::DISPLAY_WINDOWED;
 
 		static const SIZE MODES_4X3[] = { { 800, 600 }, { 1024, 768 }, { 1152, 864 }, { 1280, 960 }, { 1440, 1080 }, { 1600, 1200 }, { 2048, 1536 } };
 		static const SIZE MODES_16X9[] = { { 1024, 576 }, { 1280, 720 }, { 1366, 768 }, { 1600, 900 }, { 1920, 1080 } };
 
-		const SIZE* modes = g_fullscreen ? MODES_16X9 : MODES_4X3;
-		int32_t modeCount = g_fullscreen ? sizeof(MODES_16X9) / sizeof(SIZE) : sizeof(MODES_4X3) / sizeof(SIZE);
-		int32_t margin = g_fullscreen ? 0 : 1; // a window is strictly smaller than the monitor
+		const SIZE* modes = fullscreen ? MODES_16X9 : MODES_4X3;
+		int32_t modeCount = fullscreen ? sizeof(MODES_16X9) / sizeof(SIZE) : sizeof(MODES_4X3) / sizeof(SIZE);
+		int32_t margin = fullscreen ? 0 : 1; // a window is strictly smaller than the monitor
 		SIZE selected = modes[0];
 
 		for (int32_t i = 0; i < modeCount; i++)
@@ -134,8 +149,233 @@ namespace Display
 			selected = modes[i];
 		}
 
-		g_width = selected.cx;
-		g_height = selected.cy;
+		*outWidth = selected.cx;
+		*outHeight = selected.cy;
+	}
+
+	RECT GetMonitorRect(HWND hwnd, RECT* work)
+	{
+		MONITORINFO monitor;
+		monitor.cbSize = sizeof(monitor);
+		GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
+
+		if (work)
+			*work = monitor.rcWork;
+
+		return monitor.rcMonitor;
+	}
+
+	// Window style, place and size for a mode, at the render size
+	void PlaceWindow(HWND hwnd, int32_t mode)
+	{
+		RECT work;
+		RECT bounds = GetMonitorRect(hwnd, &work);
+		HWND insertAfter = HWND_NOTOPMOST;
+
+		if (mode == ModernSettings::DISPLAY_WINDOWED)
+		{
+			SetClassLongPtrA(hwnd, GCLP_HCURSOR, (LONG_PTR)LoadCursor(0, IDC_ARROW));
+			SetWindowLongA(hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+
+			bounds.left = 0;
+			bounds.top = 0;
+			bounds.right = g_width;
+			bounds.bottom = g_height;
+
+			AdjustWindowRect(&bounds, WS_OVERLAPPEDWINDOW, FALSE);
+			OffsetRect(&bounds, work.left - bounds.left, work.top - bounds.top);
+		}
+		else
+		{
+			SetWindowLongA(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+
+			if (mode == ModernSettings::DISPLAY_EXCLUSIVE)
+				insertAfter = HWND_TOPMOST;
+		}
+
+		SetWindowPos(hwnd, insertAfter, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+
+		// The taskbar's fullscreen detection uses the client area, which leaves out the borderless bars
+		ITaskbarList2* taskbar;
+
+		CoInitialize(0); // S_FALSE if COM is already initialised on this thread, which is fine
+
+		if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, 0, CLSCTX_INPROC_SERVER, IID_ITaskbarList2, (void**)&taskbar)))
+		{
+			if (SUCCEEDED(taskbar->HrInit()))
+				taskbar->MarkFullscreenWindow(hwnd, mode != ModernSettings::DISPLAY_WINDOWED);
+
+			taskbar->Release();
+		}
+	}
+
+	// A display mode of the device at a size, 32-bit, the highest refresh rate
+	DrawingDevice::DDAppDevice::DisplayMode* FindDisplayMode(DrawingDevice::DDAppDevice* device, int32_t width, int32_t height)
+	{
+		DrawingDevice::DDAppDevice::DisplayMode* found = 0;
+
+		for (DrawingDevice::DDAppDevice::DisplayMode* mode = device->displayModeListHead; mode; mode = mode->nextDisplayMode)
+		{
+			if ((int32_t)mode->surfaceDesc.dwWidth != width || (int32_t)mode->surfaceDesc.dwHeight != height
+				|| mode->surfaceDesc.ddpfPixelFormat.dwRGBBitCount != 32)
+				continue;
+
+			if (! found || mode->surfaceDesc.dwRefreshRate > found->surfaceDesc.dwRefreshRate)
+				found = mode;
+		}
+
+		return found;
+	}
+
+	int32_t GetResolutions(int32_t* widths, int32_t* heights, int32_t max)
+	{
+		DrawingDevice::DDAppDevice* device;
+		int32_t count = 0;
+
+		if (DrawingDevice::GetChosenDevice_T(0, &device) || ! device)
+			return 0;
+
+		RECT monitor = GetMonitorRect(g_hwnd, 0);
+
+		for (DrawingDevice::DDAppDevice::DisplayMode* mode = device->displayModeListHead; mode; mode = mode->nextDisplayMode)
+		{
+			int32_t width = mode->surfaceDesc.dwWidth;
+			int32_t height = mode->surfaceDesc.dwHeight;
+
+			if (mode->surfaceDesc.ddpfPixelFormat.dwRGBBitCount != 32 || width < 640 || height < 480 || width > monitor.right - monitor.left
+				|| height > monitor.bottom - monitor.top)
+				continue;
+
+			// Sorted by width, then height, without repeats (the refresh rates)
+			int32_t at = 0;
+
+			while (at < count && (widths[at] < width || (widths[at] == width && heights[at] < height)))
+				++at;
+
+			if ((at < count && widths[at] == width && heights[at] == height) || count == max)
+				continue;
+
+			memmove(&widths[at + 1], &widths[at], (count - at) * sizeof(int32_t));
+			memmove(&heights[at + 1], &heights[at], (count - at) * sizeof(int32_t));
+			widths[at] = width;
+			heights[at] = height;
+			++count;
+		}
+
+		return count;
+	}
+
+	// Starts the game again with the settings saved, without the display arguments, and exits
+	void Relaunch()
+	{
+		// What the options screens have changed
+		SaveManager::SaveToFile(0, "default.cfg");
+		Toy2::WriteCfg();
+
+		wchar_t path[MAX_PATH];
+		GetModuleFileNameW(0, path, MAX_PATH);
+
+		wchar_t commandLine[2048];
+		swprintf(commandLine, 2048, L"\"%ls\"", path);
+
+		int32_t count;
+		LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &count);
+
+		for (int32_t i = 1; args && i < count; i++)
+		{
+			if (! _wcsicmp(args[i], L"--fullscreen") || ! _wcsicmp(args[i], L"--borderless") || ! _wcsicmp(args[i], L"--exclusive")
+				|| ! _wcsicmp(args[i], L"--windowed"))
+				continue;
+
+			if ((! _wcsicmp(args[i], L"-w") || ! _wcsicmp(args[i], L"-h")) && i + 1 < count)
+			{
+				++i;
+				continue;
+			}
+
+			if (wcslen(commandLine) + wcslen(args[i]) + 4 < 2048)
+			{
+				wcscat(commandLine, L" \"");
+				wcscat(commandLine, args[i]);
+				wcscat(commandLine, L"\"");
+			}
+		}
+
+		if (args)
+			LocalFree(args);
+
+		Logger::Log("Display::Relaunch : restarting for the new display settings\n");
+
+		// Give the display back first, or an exclusive mode would still be held when the new one starts
+		ShowWindow(g_hwnd, SW_HIDE);
+		DrawingDevice::Quit();
+
+		wchar_t directory[MAX_PATH];
+		GetCurrentDirectoryW(MAX_PATH, directory);
+
+		STARTUPINFOW startup;
+		PROCESS_INFORMATION process;
+		memset(&startup, 0, sizeof(startup));
+		startup.cb = sizeof(startup);
+
+		if (CreateProcessW(path, commandLine, 0, 0, FALSE, 0, 0, directory, &startup, &process))
+		{
+			CloseHandle(process.hThread);
+			CloseHandle(process.hProcess);
+		}
+
+		ExitProcess(0);
+	}
+
+	void ApplyDisplaySettings(int32_t mode, int32_t width, int32_t height)
+	{
+		ModernSettings::SetDisplay(mode, width, height);
+
+		// The menu's choice replaces the command line's
+		g_commandLineMode = -1;
+		g_commandLineWidth = -1;
+		g_commandLineHeight = -1;
+
+		int32_t newWidth;
+		int32_t newHeight;
+		ResolveSize(mode, width, height, GetMonitorRect(g_hwnd, 0), &newWidth, &newHeight);
+
+		if (mode == g_mode && newWidth == g_width && newHeight == g_height)
+			return;
+
+		// The game's textures and buffers belong to the DirectDraw device, and it can't build them again: a new size
+		// or an exclusive mode change needs a new start. Between borderless and a window, only the window changes.
+		if (newWidth != g_width || newHeight != g_height || mode == ModernSettings::DISPLAY_EXCLUSIVE || g_mode == ModernSettings::DISPLAY_EXCLUSIVE)
+			Relaunch();
+
+		g_mode = mode;
+		g_fullscreen = mode == ModernSettings::DISPLAY_BORDERLESS;
+
+		PlaceWindow(g_hwnd, mode);
+
+		// A window keeps the cursor; borderless hides it, as at startup
+		if (g_fullscreen)
+		{
+			while (ShowCursor(FALSE) >= 0) {}
+		}
+		else
+		{
+			while (ShowCursor(TRUE) < 0) {}
+		}
+
+		Logger::Log("Display : now %s\n", g_fullscreen ? "borderless" : "windowed");
+	}
+
+	int32_t NeedsRelaunch(int32_t mode, int32_t width, int32_t height)
+	{
+		int32_t newWidth;
+		int32_t newHeight;
+		ResolveSize(mode, width, height, GetMonitorRect(g_hwnd, 0), &newWidth, &newHeight);
+
+		if (mode == g_mode && newWidth == g_width && newHeight == g_height)
+			return 0;
+
+		return newWidth != g_width || newHeight != g_height || mode == ModernSettings::DISPLAY_EXCLUSIVE || g_mode == ModernSettings::DISPLAY_EXCLUSIVE;
 	}
 
 	// Some DirectDraw wrappers stretch to the whole client area whatever the Blt destination: the client area is the
@@ -171,8 +411,8 @@ namespace Display
 
 	int32_t HandleWindowMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT* result)
 	{
-		if (g_width <= 0)
-			return 0; // not set up yet
+		if (g_width <= 0 || g_mode == ModernSettings::DISPLAY_EXCLUSIVE)
+			return 0; // not set up yet, or the display mode is the game's
 
 		if (g_fullscreen && IsIconic(hwnd))
 			return 0;
@@ -273,46 +513,29 @@ namespace Display
 	{
 		DrawingDevice::DDAppDevice* appDevice = (DrawingDevice::DDAppDevice*)device;
 
-		g_fullscreen = IsFullscreen();
+		g_hwnd = hwnd;
+		g_mode = GetMode();
+		ResolveSize(g_mode, GetWidth(), GetHeight(), GetMonitorRect(hwnd, 0), &g_width, &g_height);
 
-		MONITORINFO monitor;
-		monitor.cbSize = sizeof(monitor);
-		GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
-
-		RECT bounds = monitor.rcMonitor;
-		SetAutoResolution(bounds);
-
-		if (! g_fullscreen)
+		if (g_mode == ModernSettings::DISPLAY_EXCLUSIVE)
 		{
-			SetClassLongPtrA(hwnd, GCLP_HCURSOR, (LONG_PTR)LoadCursor(0, IDC_ARROW));
-			SetWindowLongA(hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+			// The device's mode at the size, or borderless when it has none
+			DrawingDevice::DDAppDevice::DisplayMode* displayMode = FindDisplayMode(appDevice, g_width, g_height);
 
-			bounds.left = 0;
-			bounds.top = 0;
-			bounds.right = g_width;
-			bounds.bottom = g_height;
-
-			AdjustWindowRect(&bounds, WS_OVERLAPPEDWINDOW, FALSE);
-			OffsetRect(&bounds, monitor.rcWork.left - bounds.left, monitor.rcWork.top - bounds.top);
-		}
-
-		SetWindowPos(hwnd, HWND_NOTOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_FRAMECHANGED);
-
-		if (g_fullscreen)
-		{
-			// The taskbar's fullscreen detection uses the client area, which leaves out the bars
-			ITaskbarList2* taskbar;
-
-			CoInitialize(0); // S_FALSE if COM is already initialised on this thread, which is fine
-
-			if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, 0, CLSCTX_INPROC_SERVER, IID_ITaskbarList2, (void**)&taskbar)))
+			if (displayMode)
 			{
-				if (SUCCEEDED(taskbar->HrInit()))
-					taskbar->MarkFullscreenWindow(hwnd, TRUE);
-
-				taskbar->Release();
+				mode = displayMode;
+				flags |= 3; // fullscreen, with a flip chain
+			}
+			else
+			{
+				Logger::Log("Display::InitDisplay : no 32-bit %dx%d display mode, borderless instead\n", g_width, g_height);
+				g_mode = ModernSettings::DISPLAY_BORDERLESS;
 			}
 		}
+
+		g_fullscreen = g_mode == ModernSettings::DISPLAY_BORDERLESS;
+		PlaceWindow(hwnd, g_mode);
 
 		HRESULT result = DrawingDevice::CD3DFramework::Build(hwnd, guid, appDevice, (DrawingDevice::DDAppDevice::DisplayMode*)mode, flags);
 
@@ -359,7 +582,12 @@ namespace Display
 
 		ApplyWidescreen(DrawingDevice::g_drawingDevice->m_dwRenderWidth, DrawingDevice::g_drawingDevice->m_dwRenderHeight);
 
-		Logger::Log("Display::InitDisplay : %dx%d %s\n", g_width, g_height, g_fullscreen ? "fullscreen" : "windowed");
+		Logger::Log("Display::InitDisplay : %dx%d %s\n",
+			g_width,
+			g_height,
+			g_mode == ModernSettings::DISPLAY_EXCLUSIVE ? "exclusive fullscreen"
+			: g_fullscreen								? "borderless fullscreen"
+														: "windowed");
 
 		return result;
 	}

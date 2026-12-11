@@ -1,4 +1,5 @@
 #include "DrawingDevice.h"
+#include "Modern/ModernSettings.h"
 #include "Nu3D/BmpDataNode.h"
 #include "NGNLoader/NGNLoader.h"
 #include "SoftwareRenderer.h"
@@ -470,8 +471,17 @@ namespace DrawingDevice
 		if (! backBuffer)
 			return frontBuffer->IsLost();
 
+#ifdef APPLY_FIXES
+		// The vsync setting: a flip waits for the vertical blank unless told not to, a window's Blt waits for it first
+		if (m_bIsFullscreen)
+			return frontBuffer->Flip(0, ModernSettings::IsVsync() ? DDFLIP_WAIT : DDFLIP_WAIT | DDFLIP_NOVSYNC);
+
+		if (ModernSettings::IsVsync() && m_pDD)
+			m_pDD->WaitForVerticalBlank(DDWAITVB_BLOCKBEGIN, 0);
+#else
 		if (m_bIsFullscreen)
 			return frontBuffer->Flip(0, 1);
+#endif
 
 		return frontBuffer->Blt(&m_rcScreenRect, backBuffer, &m_rcViewportRect, DDBLT_WAIT, 0);
 	}

@@ -6804,9 +6804,281 @@ namespace Toy2
 	// GLOBAL: TOY2 0x00500A00
 	char* g_gammaCorrectionOptionsStr[3] = { "gamma correction normal", "gamma correction medium", "gamma correction high" };
 
+#ifdef APPLY_FIXES
+	// Not in the original game: the graphics configuration with the display rows first. The original four rows, after
+	// them, work as they did. The display mode and resolution apply on accept (GraphicsConfigAccept), vsync and the fps limit straight away.
+	namespace GraphicsConfig
+	{
+		enum Rows
+		{
+			ROW_DISPLAY_MODE,
+			ROW_RESOLUTION,
+			ROW_VSYNC,
+			ROW_FPS_LIMIT,
+			ROW_LENS_FLARE,
+			ROW_DETAIL,
+			ROW_GAMMA,
+			ROW_ANIMATED_TEXTURES,
+			ROW_COUNT
+		};
+
+		const int32_t VISIBLE_ROWS = 4;
+		const int32_t MAX_RESOLUTIONS = 64;
+
+		int32_t g_top;
+		int32_t g_pendingMode;
+		int32_t g_pendingWidth;
+		int32_t g_pendingHeight;
+		int32_t g_resolutionCount;
+		int32_t g_resolutionWidths[MAX_RESOLUTIONS];
+		int32_t g_resolutionHeights[MAX_RESOLUTIONS];
+
+		// The resolution row's place in the list: 0 automatic, then the sizes. A size not in the list (from the command
+		// line or another monitor) counts as automatic.
+		int32_t GetResolutionIndex()
+		{
+			for (int32_t i = 0; i < g_resolutionCount; i++)
+			{
+				if (g_resolutionWidths[i] == g_pendingWidth && g_resolutionHeights[i] == g_pendingHeight)
+					return i + 1;
+			}
+
+			return 0;
+		}
+
+		const char* GetRowText(int32_t row, char* buffer)
+		{
+			static const char* MODE_NAMES[3] = { "windowed", "borderless fullscreen", "fullscreen" };
+
+			switch (row)
+			{
+				case ROW_LENS_FLARE:
+					return (g_toyCfgData.flags & 1) ? "lens flare on" : "lens flare off";
+				case ROW_DETAIL:
+					return g_detailOptionsStr[g_toyCfgData.detail];
+				case ROW_GAMMA:
+					return g_gammaCorrectionOptionsStr[(int32_t)(-((g_toyCfgData.gammaCorrection - 2.0) * -2.0))];
+				case ROW_ANIMATED_TEXTURES:
+					return (g_toyCfgData.flags & 4) ? "animated textures on" : "animated textures off";
+				case ROW_DISPLAY_MODE:
+					return MODE_NAMES[g_pendingMode];
+				case ROW_RESOLUTION:
+					if (! GetResolutionIndex())
+						return "resolution auto";
+
+					sprintf(buffer, "resolution %dx%d", g_pendingWidth, g_pendingHeight);
+					return buffer;
+				case ROW_VSYNC:
+					return ModernSettings::IsVsync() ? "vsync on" : "vsync off";
+				case ROW_FPS_LIMIT:
+					sprintf(buffer, "fps limit %d", ModernSettings::GetFpsLimit());
+					return buffer;
+				default:
+					return "";
+			}
+		}
+
+		void GetArrows(int32_t row, int32_t* left, int32_t* right)
+		{
+			*left = 1;
+			*right = 1;
+
+			if (row == ROW_DETAIL)
+			{
+				*left = g_toyCfgData.detail > 0;
+				*right = g_toyCfgData.detail < 2;
+			}
+			else if (row == ROW_GAMMA)
+			{
+				*left = g_toyCfgData.gammaCorrection > 2.0;
+				*right = g_toyCfgData.gammaCorrection < 3.0;
+			}
+			else if (row == ROW_DISPLAY_MODE)
+			{
+				*left = g_pendingMode > ModernSettings::DISPLAY_WINDOWED;
+				*right = g_pendingMode < ModernSettings::DISPLAY_EXCLUSIVE;
+			}
+			else if (row == ROW_RESOLUTION)
+			{
+				int32_t index = GetResolutionIndex();
+				*left = index > 0;
+				*right = index < g_resolutionCount;
+			}
+			else if (row == ROW_FPS_LIMIT)
+			{
+				*left = ModernSettings::GetFpsLimit() > ModernSettings::MIN_FPS_LIMIT;
+				*right = ModernSettings::GetFpsLimit() < ModernSettings::MAX_FPS_LIMIT;
+			}
+		}
+
+		void Change(int32_t row, int32_t direction)
+		{
+			switch (row)
+			{
+				case ROW_LENS_FLARE:
+					g_toyCfgData.flags ^= 1;
+					break;
+				case ROW_DETAIL:
+					g_toyCfgData.detail += direction;
+					break;
+				case ROW_GAMMA:
+					g_toyCfgData.gammaCorrection += 0.5 * direction;
+					break;
+				case ROW_ANIMATED_TEXTURES:
+					g_toyCfgData.flags ^= 4;
+					break;
+				case ROW_DISPLAY_MODE:
+					g_pendingMode += direction;
+					break;
+				case ROW_RESOLUTION:
+				{
+					int32_t index = GetResolutionIndex() + direction;
+
+					g_pendingWidth = index > 0 ? g_resolutionWidths[index - 1] : 0;
+					g_pendingHeight = index > 0 ? g_resolutionHeights[index - 1] : 0;
+					break;
+				}
+				case ROW_VSYNC:
+					ModernSettings::SetVsync(! ModernSettings::IsVsync());
+					break;
+				case ROW_FPS_LIMIT:
+					ModernSettings::SetFpsLimit(ModernSettings::GetFpsLimit() + 5 * direction);
+					break;
+			}
+		}
+
+		int32_t IsPending()
+		{
+			return g_pendingMode != Display::GetMode() || g_pendingWidth != ModernSettings::GetResolutionWidth()
+				|| g_pendingHeight != ModernSettings::GetResolutionHeight();
+		}
+	}
+
+	void GraphicsConfigBegin()
+	{
+		GraphicsConfig::g_scrollerIdx = 0;
+		GraphicsConfig::g_top = 0;
+		GraphicsConfig::g_pendingMode = Display::GetMode();
+		GraphicsConfig::g_pendingWidth = ModernSettings::GetResolutionWidth();
+		GraphicsConfig::g_pendingHeight = ModernSettings::GetResolutionHeight();
+		GraphicsConfig::g_resolutionCount
+			= Display::GetResolutions(GraphicsConfig::g_resolutionWidths, GraphicsConfig::g_resolutionHeights, GraphicsConfig::MAX_RESOLUTIONS);
+
+		if (! GraphicsConfig::GetResolutionIndex())
+		{
+			GraphicsConfig::g_pendingWidth = 0;
+			GraphicsConfig::g_pendingHeight = 0;
+		}
+	}
+
+	void GraphicsConfigAccept()
+	{
+		if (GraphicsConfig::IsPending())
+			Display::ApplyDisplaySettings(GraphicsConfig::g_pendingMode, GraphicsConfig::g_pendingWidth, GraphicsConfig::g_pendingHeight);
+	}
+
+	void ShowGraphicsConfigModern()
+	{
+		using namespace GraphicsConfig;
+
+		char buffer[32];
+		int32_t frameDelta = Renderer::g_frameDelta;
+
+		Renderer::DrawMenuText(50, "graphics configuration", 0);
+
+		if (g_scrollerIdx < g_top)
+			g_top = g_scrollerIdx;
+
+		if (g_scrollerIdx >= g_top + VISIBLE_ROWS)
+			g_top = g_scrollerIdx - VISIBLE_ROWS + 1;
+
+		// DrawMenuTextScaled rather than DrawMenuText, which draws 1-4 as controller buttons and has no 0. Centred at scale
+		// 2048 it places the letters where DrawMenuText would.
+		for (int32_t i = 0; i < VISIBLE_ROWS; i++)
+		{
+			int32_t row = g_top + i;
+
+			if (row != g_scrollerIdx || g_flashState < 10)
+				Renderer::DrawMenuTextScaled(160, 75 + 25 * i, (char*)GetRowText(row, buffer), 0, 1, 2048);
+		}
+
+		// More above / below, like the controller screen
+		if (g_flashState >= 10)
+		{
+			if (g_top > 0)
+				Renderer::Sprite::DrawScaledFixed(152, 62, 67, 45, 255, 255, 255, 255, 4096, 4096);
+
+			if (g_top + VISIBLE_ROWS < ROW_COUNT)
+				Renderer::Sprite::DrawScaledFixed(152, 167, 67, 46, 255, 255, 255, 255, 4096, 4096);
+		}
+
+		if (IsPending())
+		{
+			int32_t relaunch = Display::NeedsRelaunch(g_pendingMode, g_pendingWidth, g_pendingHeight);
+			Renderer::DrawMenuTextScaled(160, 170, relaunch ? "accept restarts the game" : "accept applies the display", 0, 1, 1536);
+		}
+
+		Renderer::DrawMenuTextScaled(160, 178, "AB to select, CD to change", 0, 1, 1536);
+		Renderer::DrawMenuTextScaled(160, 186, "jump:accept  cancel:go back", 0, 1, 1536);
+
+		// The arrow eases to the selected row, as in the original
+		int32_t target = 25 * (g_scrollerIdx - g_top) + 72;
+		int32_t step = (target - g_arrowYPos) * frameDelta / 5;
+
+		if (step == 0 && target != g_arrowYPos)
+			step = target > g_arrowYPos ? 1 : -1;
+
+		g_arrowYPos += step;
+
+		int32_t showLeft;
+		int32_t showRight;
+		GetArrows(g_scrollerIdx, &showLeft, &showRight);
+
+		if (showLeft)
+			Renderer::Sprite::DrawScaledFixed(50, g_arrowYPos, 56, 3, 255, 255, 255, 255, 2048, 2048);
+
+		if (showRight)
+			Renderer::Sprite::DrawScaledFixed(255, g_arrowYPos, 56, 2, 255, 255, 255, 255, 2048, 2048);
+
+		g_flashState = g_flashState - frameDelta + (g_flashState - frameDelta < 0 ? 20 : 0);
+
+		if (g_scrollDelay > 0)
+		{
+			g_scrollDelay -= frameDelta;
+			return;
+		}
+
+		int32_t buttons = InputManager::g_curButtonsPressed;
+
+		if ((buttons & INPUT_UP) && g_scrollerIdx > 0)
+		{
+			--g_scrollerIdx;
+			g_scrollDelay = 15;
+			AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
+		}
+		else if ((buttons & INPUT_DOWN) && g_scrollerIdx < ROW_COUNT - 1)
+		{
+			++g_scrollerIdx;
+			g_scrollDelay = 15;
+			AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
+		}
+		else if (((buttons & INPUT_LEFT) && showLeft) || ((buttons & INPUT_RIGHT) && ! (buttons & INPUT_LEFT) && showRight))
+		{
+			Change(g_scrollerIdx, (buttons & INPUT_LEFT) ? -1 : 1);
+			g_scrollDelay = 15;
+			AudioManager::PlayOneShotSoundGlobal(1, 4608, 80, 80);
+		}
+	}
+#endif
+
 	// FUNCTION: TOY2 0x0049CAA0
 	void ShowGraphicsConfig()
 	{
+#ifdef APPLY_FIXES
+		ShowGraphicsConfigModern();
+		return;
+#endif
+
 		int32_t showLeftArrow;
 		int32_t scrollIdx1;
 		int32_t scrollerWrap;

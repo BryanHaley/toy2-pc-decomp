@@ -31,9 +31,22 @@ namespace ModernSettings
 		INVERTED_VISOR_AIM = 0x100000,	 // the original visor aim keys and stick: up looks down
 		NO_RIGHT_STICK_CAMERA = 0x200000, // the controller's right stick doesn't turn the camera
 		CANCEL_OPENS_SHORT_PAUSE = 0x400000, // in the pause menu, cancel opens the short "continue / exit game" menu
+		EXCLUSIVE_FULLSCREEN = 0x800000,	 // fullscreen with a display mode change instead of borderless (not with WINDOWED)
+		VSYNC = 0x1000000,					 // frames are shown on the monitor's vertical blank
 	};
 
 	const int32_t DEFAULT_STARTUP_VOLUME = 8; // the original's
+
+	// The game runs 60 ticks a second, so the frame rate can't go past 60: a slower one takes 2 ticks on some frames
+	const int32_t MIN_FPS_LIMIT = 30;
+	const int32_t MAX_FPS_LIMIT = 60;
+
+	enum DisplayModes
+	{
+		DISPLAY_WINDOWED,
+		DISPLAY_BORDERLESS,
+		DISPLAY_EXCLUSIVE,
+	};
 
 	const int32_t MIN_SENSITIVITY = 1;
 	const int32_t MAX_SENSITIVITY = 20;
@@ -91,7 +104,6 @@ namespace ModernSettings
 		FIX_INTRO,
 		FIX_CUTSCENES,
 		FIX_STARTUP_VOLUME,
-		FIX_WINDOWED,
 		FIX_TEXTURES,
 		FIX_ACTIVATION,
 		FIX_TICK,
@@ -119,6 +131,12 @@ namespace ModernSettings
 	int32_t IsSkipCutscenes();
 	int32_t GetStartupVolume();
 	int32_t IsFullscreen();
+	int32_t GetDisplayMode(); // DisplayModes
+	void SetDisplay(int32_t mode, int32_t width, int32_t height); // and saves
+	int32_t IsVsync();
+	void SetVsync(int32_t on);
+	int32_t GetFpsLimit();
+	void SetFpsLimit(int32_t limit);
 	int32_t GetResolutionWidth(); // 0: automatic
 	int32_t GetResolutionHeight();
 	int32_t IsOriginalActivationRange();

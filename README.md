@@ -84,7 +84,16 @@ Modern Windows emulates old DirectDraw/Direct3D 6 poorly, so the game ships with
 
 To update dgVoodoo2, change `TOY2_DGVOODOO_VERSION` and `TOY2_DGVOODOO_SHA256` in `CMakeLists.txt`.
 
-The game owns its window and dgVoodoo2 only renders into it (`resources\dgVoodoo.conf` has dgVoodoo2's own fullscreen, aspect ratio and mouse capture off). The graphics picker is gone: the game opens borderless fullscreen at the largest 16:9 mode the monitor has, or in a resizable window (the "windowed" option) at the largest 4:3 mode smaller than the monitor. The command line overrides both: `--fullscreen`, `--windowed`, `-w 1920 -h 1080`.
+The game owns its window and dgVoodoo2 renders into it (`resources\dgVoodoo.conf` keeps no aspect ratio of dgVoodoo2's own and doesn't capture the mouse). The graphics picker is gone: **Options → Configure gfx** sets the display and the size:
+
+| Setting | |
+| --- | --- |
+| Display | Borderless fullscreen (the default), fullscreen (a real display mode change) or a resizable window |
+| Resolution | Auto, or one of the monitor's 32-bit modes. Auto is the largest 16:9 mode the monitor has in borderless, the monitor's own mode in fullscreen, and the largest 4:3 mode smaller than the monitor in a window |
+| Vsync | Off by default |
+| FPS limit | 60 by default, down to 30 in steps of 5. The game runs 60 ticks a second, so it can't go higher; below 60 some frames take 2 ticks and the game keeps its speed |
+
+Display and resolution apply on accept. Between borderless and a window at the same size the window changes in place; anything else saves and starts the game again, because it can't rebuild its textures on a new display. Vsync and the FPS limit apply straight away. The command line overrides the display settings until they're next changed in the menu: `--fullscreen` (or `--borderless`), `--exclusive`, `--windowed`, `-w 1920 -h 1080`.
 
 ## 3. Package (optional)
 
@@ -173,7 +182,6 @@ The mouse wheel can be bound like a button: for bunnyhopping, bind wheel up or d
 | Intro videos | Off | The intro videos and title screen at startup |
 | Cutscene videos | On | Off skips them, as `NOMPEG` in TOY2.INI |
 | Startup volume | 8 | The volume (0 to 10) the game starts at until a save sets its own |
-| Windowed | Off | A resizable window instead of borderless fullscreen (restart to apply) |
 | Uncapped textures | Off | Textures past 256x256 (restart to apply) |
 | Wide activation range | Off | At wide aspects, enemies and grapple targets wake up across the whole view. Off keeps the 4:3 range the levels were made for |
 | 60 FPS gameplay fixes | On | Things the game sized for 30 updates a second, made to match at 60: discs home as fast, Zurg backs off as fast, enemy coins bounce the same, the Airport and Elevator Hop fans spin up and push the same, and Buzz slides on steep slopes and steps off slopes the same. FPS movement isn't affected. |

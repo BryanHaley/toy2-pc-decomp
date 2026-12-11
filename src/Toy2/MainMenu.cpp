@@ -502,6 +502,7 @@ namespace Toy2
 							editing = 1;
 #ifdef APPLY_FIXES
 							ModernSettings::ResetOptionsMenu();
+							GraphicsConfigBegin();
 #endif
 							AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 							soundAnimAcc = 0;
@@ -576,6 +577,10 @@ namespace Toy2
 				{
 					if (editing == 1)
 					{
+#ifdef APPLY_FIXES
+						if (scrollPos == g_unk4F6BD4[3] << 8)
+							GraphicsConfigAccept();
+#endif
 						editing = 0;
 						AudioManager::PlayOneShotSoundGlobal(0, 4608, 80, 80);
 						childResult = 0;

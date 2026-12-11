@@ -14,14 +14,25 @@ namespace Nu3D
 // lens flares keep a 4:3 screen's proportions, and actors activate as on a 4:3 screen.
 namespace Display
 {
-	// The settings, from modern.cfg and the command line (--fullscreen, --windowed, -w N, -h N)
+	// The settings, from modern.cfg and the command line (--fullscreen or --borderless, --exclusive, --windowed, -w N,
+	// -h N)
 	void ReadCommandLine();
-	int32_t IsFullscreen();
+	int32_t IsFullscreen(); // borderless or exclusive
+	int32_t GetMode();		  // ModernSettings::DisplayModes, the settings' (or the command line's)
+	int32_t GetCurrentMode(); // the one the display was built with
 	int32_t GetWidth();
 	int32_t GetHeight();
 	// The size the display is built at (InitDisplay worked out the automatic one)
 	int32_t GetRenderWidth();
 	int32_t GetRenderHeight();
+
+	// The 32-bit sizes the device can show on the monitor, by width then height
+	int32_t GetResolutions(int32_t* widths, int32_t* heights, int32_t max);
+
+	// Saves a mode and size (0 for automatic) and applies them: between borderless and a window at the same size in
+	// place, otherwise by starting the game again (it can't rebuild its textures for a new device)
+	void ApplyDisplaySettings(int32_t mode, int32_t width, int32_t height);
+	int32_t NeedsRelaunch(int32_t mode, int32_t width, int32_t height);
 
 	// Replaces ModeSelect::Show: the primary driver's first hardware device that renders 32-bit in a window
 	void SelectDevice();

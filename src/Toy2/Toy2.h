@@ -114,6 +114,10 @@ namespace Toy2
 	void ProcessMiscEvents();
 	int32_t ShowControlConfig();
 	void ShowGraphicsConfig();
+#ifdef APPLY_FIXES
+	void GraphicsConfigBegin();	 // on opening the screen: the display rows start from the settings
+	void GraphicsConfigAccept(); // on jump: applies the display rows
+#endif
 	int32_t WriteCfg();
 	void PlayLevelMusic();
 	void ActivateGravityBoots();

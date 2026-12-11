@@ -87,7 +87,13 @@ namespace Toy2
 				g_curSectorCopy1 = sector;
 			}
 
+#ifdef APPLY_FIXES
+			// the camera or Buzz can be outside of every sector (GetSectorAtPosition gives -1), at the top of Alleys and
+			// Gullies, and the portal walk below then reads the portal list before the first one and crashes
+			if (sector == 255 || sector < 0)
+#else
 			if (sector == 255)
+#endif
 			{
 				sector = 1;
 				g_curSectorCopy1 = 1;

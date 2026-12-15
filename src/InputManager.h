@@ -41,6 +41,10 @@ namespace InputManager
 	extern uint8_t g_mouseMiddleClicked;
 	extern int32_t g_enterSelects;
 	extern int32_t g_enterSelectsInGame;
+#ifdef APPLY_FIXES
+	// The GetTickCount of the last unpaused gameplay frame: in a window, the mouse is only captured during play
+	extern uint32_t g_gameplayTime;
+#endif
 	extern int32_t g_extButtons;
 	extern int32_t g_prevExtButtons;
 	extern int32_t g_wheelButtons;

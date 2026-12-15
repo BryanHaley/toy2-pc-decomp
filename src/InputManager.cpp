@@ -8,6 +8,7 @@
 
 #ifdef APPLY_FIXES
 #include "Modern/ModernSettings.h"
+#include "Modern/Display.h"
 #endif
 
 namespace InputManager
@@ -131,6 +132,7 @@ namespace InputManager
 	int32_t g_rawAccumY;
 	int32_t g_wheelAccum;
 	int32_t g_mouseCaptured;
+	uint32_t g_gameplayTime;
 	int32_t g_rawInputRegistered;
 	int32_t g_mouseDeltaX;
 	int32_t g_mouseDeltaY;
@@ -356,9 +358,12 @@ namespace InputManager
 		HWND hwnd = D3DApp::g_windowData.mainHwnd;
 		uint8_t wasMiddleDown = g_mouseButtonsDown[2];
 
-		if (! hwnd || GetForegroundWindow() != hwnd || IsIconic(hwnd))
+		// In a window, the menus and the pause menu leave the cursor free; play (a recent gameplay frame) takes it back
+		int32_t menuInWindow = Display::GetCurrentMode() == ModernSettings::DISPLAY_WINDOWED && GetTickCount() - g_gameplayTime > 250;
+
+		if (! hwnd || GetForegroundWindow() != hwnd || IsIconic(hwnd) || menuInWindow)
 		{
-			// No focus: let the cursor go, and drop anything that came in meanwhile
+			// No focus, or a menu in a window: let the cursor go, and drop anything that came in meanwhile
 			ReleaseMouse();
 			memset(g_mouseButtonsDown, 0, sizeof(g_mouseButtonsDown));
 			g_rawAccumX = 0;

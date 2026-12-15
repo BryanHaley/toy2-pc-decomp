@@ -8634,6 +8634,11 @@ namespace Toy2
 			}
 
 		LABEL_49:
+#ifdef APPLY_FIXES
+			// play, not the pause menu or the main menu's attract demo
+			if (! g_isPaused && ! g_demoMode)
+				InputManager::g_gameplayTime = GetTickCount();
+#endif
 			UpdateFrameTimers();
 			RenderHUD();
 			Actor::PopulateActiveActors();

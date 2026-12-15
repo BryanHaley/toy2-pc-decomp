@@ -182,33 +182,6 @@ namespace Toy2
 		// GLOBAL: TOY2 0x0052FA50
 		int32_t g_unk52FA50;
 
-#ifdef APPLY_FIXES
-		// Not in the original game: the skateboards (platforms 10 and 14) start when Buzz stands on one and launch him if
-		// he's on it the frame it reaches the end of its run, both by his contact with its top that frame (and, to start,
-		// with a face of it pointing up). Riding a moving board, the collision doesn't touch it every frame (more often
-		// missed in 1/60 s steps), so both came and went. Here touching the top (the collision's floor contact, bit 2) in
-		// the last few frames counts for both, unless he has jumped since.
-		const int32_t SKATEBOARD_TOUCH_FRAMES = 6;
-		int32_t g_skateboardTouch[2];
-
-		void UpdateSkateboardTouch()
-		{
-			const int32_t platforms[2] = { 10, 14 };
-
-			for (int32_t i = 0; i < 2; i++)
-			{
-				if (Platform::GetFlags(platforms[i]) & 2)
-					g_skateboardTouch[i] = SKATEBOARD_TOUCH_FRAMES;
-				else if (g_buzzActor.jumpState)
-					g_skateboardTouch[i] = 0;
-				else if (g_skateboardTouch[i] > 0)
-					g_skateboardTouch[i] -= (int32_t)Renderer::g_frameDelta;
-			}
-		}
-
-		int32_t IsOnSkateboard(int32_t index) { return g_skateboardTouch[index] > 0; }
-#endif
-
 		// FUNCTION: TOY2 0x00421090
 		void Initialize()
 		{
@@ -344,10 +317,6 @@ namespace Toy2
 			int32_t v21;
 			Vector3I a2;
 			Vector3I v23;
-
-#ifdef APPLY_FIXES
-			UpdateSkateboardTouch();
-#endif
 
 			v0 = g_unk52FA24;
 
@@ -628,15 +597,10 @@ namespace Toy2
 
 			if (! g_unk52FA4C)
 			{
-#ifdef APPLY_FIXES
-				// Standing on the board's top in the last few frames starts the ride
-				if (IsOnSkateboard(0))
-#else
 				if (! g_buzzActor.collisionFlags)
 					goto LABEL_85;
 
-				if ((Platform::GetFlags(10) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(10))[2] < -12288)
-#endif
+				if ((Platform::GetFlags(10) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(10))[1] < -12288)
 				{
 					g_unk52FA4C = 32;
 					Levels::Method3(3, 1);
@@ -689,11 +653,7 @@ namespace Toy2
 					g_unk52FA4C = -1;
 					Platform::SetVelocity(10, 0, 0, 0);
 
-#ifdef APPLY_FIXES
-					if (IsOnSkateboard(0))
-#else
 					if ((Platform::GetFlags(10) & 3) == 2)
-#endif
 					{
 						Levels::Method2(-2560, 2);
 						AudioManager::PlaySoundEffect(28, &g_buzzActor.transform.pos);
@@ -710,15 +670,10 @@ namespace Toy2
 
 			if (! g_unk52F9E8)
 			{
-#ifdef APPLY_FIXES
-				// Standing on the board's top in the last few frames starts the ride
-				if (IsOnSkateboard(1))
-#else
 				if (! g_buzzActor.collisionFlags)
 					goto LABEL_105;
 
-				if ((Platform::GetFlags(14) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(14))[2] < -12288)
-#endif
+				if ((Platform::GetFlags(14) & 3) == 2 && ((int16_t*)Platform::GetContactFace32(14))[1] < -12288)
 				{
 					g_unk52F9E8 = 32;
 					Levels::Method3(2, 1);
@@ -749,11 +704,7 @@ namespace Toy2
 				{
 					g_unk52F9E8 = -7 * v10 / 8;
 
-#ifdef APPLY_FIXES
-					if (IsOnSkateboard(1))
-#else
 					if ((Platform::GetFlags(14) & 3) == 2)
-#endif
 					{
 						Levels::Method2(-2560, 2);
 						AudioManager::PlaySoundEffect(28, &g_buzzActor.transform.pos);

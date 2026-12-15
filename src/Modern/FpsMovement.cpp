@@ -266,10 +266,15 @@ namespace FpsMovement
 			player->velocity[0] = 0;
 			player->velocity[1] = 0;
 			player->velocity[2] = 0;
-			return;
 		}
 
+		// A conveyor belt carries Buzz along without the speed being his own, so friction doesn't take it (Half-Life
+		// adds basevelocity for the move and takes it out again)
+		player->velocity[0] += player->baseVelocity[0];
+		player->velocity[1] += player->baseVelocity[1];
 		Move(step);
+		player->velocity[0] -= player->baseVelocity[0];
+		player->velocity[1] -= player->baseVelocity[1];
 	}
 
 	// PM_AirMove
@@ -608,6 +613,21 @@ namespace FpsMovement
 			float pushDir[3] = { step->flatForward[0], step->flatForward[1], 0 };
 
 			Accelerate(step, pushDir, ROCKET_BOOTS_SPEED, ROCKET_BOOTS_ACCELERATE);
+		}
+
+		// A conveyor belt's speed: carried along while on it, and kept on leaving it (jumping or walking off), as a
+		// Half-Life push. In the air the belt doesn't push.
+		if (player->onGround)
+		{
+			player->baseVelocity[0] = step->environment->baseVelocity[0];
+			player->baseVelocity[1] = step->environment->baseVelocity[1];
+		}
+		else if (player->baseVelocity[0] || player->baseVelocity[1])
+		{
+			player->velocity[0] += player->baseVelocity[0];
+			player->velocity[1] += player->baseVelocity[1];
+			player->baseVelocity[0] = 0;
+			player->baseVelocity[1] = 0;
 		}
 
 		CheckVelocity(player);

@@ -3665,6 +3665,12 @@ namespace Toy2
 
 				FpsMovement::g_driving = 0;
 
+				// The conveyor belts' push recorded last frame (Levels::Method1), sized for a two-tick update: 30 a second
+				float conveyorX = Levels::g_fpsConveyorPush[0] * 30.0f / UNITS;
+				float conveyorZ = Levels::g_fpsConveyorPush[2] * 30.0f / UNITS;
+
+				Levels::g_fpsConveyorPush[0] = Levels::g_fpsConveyorPush[1] = Levels::g_fpsConveyorPush[2] = 0;
+
 				if (! FpsMovement::IsActive())
 					return 0;
 
@@ -3694,6 +3700,9 @@ namespace Toy2
 				FpsMovement::g_driving = 1;
 
 				FpsMovement::Environment environment;
+
+				environment.baseVelocity[0] = conveyorX;
+				environment.baseVelocity[1] = conveyorZ;
 
 				// The gravity boots' own update: the hover height (jump raises it), the vertical speed towards it, their
 				// effects and the countdown. It clears collisionFlags, so Buzz isn't on the ground below.

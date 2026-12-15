@@ -44,6 +44,7 @@ namespace FpsMovement
 		float floorNormal[3]; // the floor's unit normal, Half-Life axes (z up), for the slide's pull
 		int32_t hover;		  // the gravity boots: hoverVelocity moves Buzz up and down, Half-Life's ground movement across
 		float hoverVelocity; // units per second, up
+		float baseVelocity[2]; // a conveyor belt's speed under Buzz, flat (Half-Life's basevelocity), units per second
 		int32_t canDoubleJump;
 		float risenSinceTakeoff; // units above where the last jump left the ground
 	};
@@ -61,6 +62,7 @@ namespace FpsMovement
 		int32_t wheelPending;
 		int32_t wheelRelease;
 		double accumulator;	 // seconds not stepped yet
+		float baseVelocity[2]; // the belt's speed while on it, added to the velocity on leaving the ground
 		float extrapolated[3]; // the part of the last frame's move that was ahead of the simulation
 
 		// The speed indicators (Bunnymod XT's speedometer and jumpspeed)

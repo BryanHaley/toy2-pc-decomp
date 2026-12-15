@@ -1,5 +1,6 @@
 #include "Toy2/Levels.h"
 #include "Modern/ModernSettings.h"
+#include "Modern/FpsMovement.h"
 
 #include "SoftwareRenderer.h"
 #include "FileUtils.h"
@@ -1331,6 +1332,7 @@ namespace Toy2
 #ifdef APPLY_FIXES
 		int16_t g_pushed[3];
 		int32_t g_conveyorPush;
+		int32_t g_fpsConveyorPush[3];
 #endif
 
 		// FUNCTION: TOY2 0x0048B660
@@ -1371,6 +1373,15 @@ namespace Toy2
 					int16_t pushX = (int16_t)(a2 * strength / 4096);
 					int16_t pushY = (int16_t)(a3 * strength / 4096);
 					int16_t pushZ = (int16_t)(a4 * strength / 4096);
+
+					// In first person a belt pushes Half-Life's velocity instead (Buzz::Fps::Drive)
+					if (a1 == 0 && g_conveyorPush && FpsMovement::g_driving)
+					{
+						g_fpsConveyorPush[0] += pushX;
+						g_fpsConveyorPush[1] += pushY;
+						g_fpsConveyorPush[2] += pushZ;
+						return;
+					}
 
 					Collision::g_buzzCollisionStates[a1].responseVel.x += pushX;
 					Collision::g_buzzCollisionStates[a1].responseVel.y += pushY;

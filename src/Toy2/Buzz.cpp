@@ -2368,6 +2368,18 @@ namespace Toy2
 			buzz->gravityVel = -1536;
 			buzz->velX = 0;
 			buzz->velForward = 0;
+
+#ifdef APPLY_FIXES
+			// From the top of the pole Buzz flips straight up, and third person's air control carries him off;
+			// Half-Life's can't, so in first person the flip also goes the way the view faces, as the pole jump
+			if (FpsMovement::IsActive())
+			{
+				int32_t yaw = Fps::GetPoleJumpYaw();
+
+				buzz->velX = Numerics::g_sinCosLUT[yaw] >> 1;
+				buzz->velForward = Numerics::g_sinCosLUT[(yaw + 1024) & 0xFFF] >> 1;
+			}
+#endif
 			buzz->jumpState = 2;
 			AudioManager::Preset::PlayOneShotSound2(25, (Toy2::CreatureActor*)buzz);
 			g_unk53C61C = 0;
@@ -3574,19 +3586,8 @@ namespace Toy2
 			const int32_t LANDING_TICKS = 6; // a tenth of a second on one to land
 
 			// The way a jump off a pole goes in first person: where WASD points from the view, or the view itself
-			int32_t GetPoleJumpYaw()
-			{
-				int32_t direction = InputManager::g_directionInputState;
-				float forward = ((direction & DIR_UP) ? 1.0f : 0) - ((direction & DIR_DOWN) ? 1.0f : 0);
-				float side = ((direction & DIR_RIGHT) ? 1.0f : 0) - ((direction & DIR_LEFT) ? 1.0f : 0);
-				int32_t yaw = FpsMovement::g_viewYaw;
-
-				// Right is a quarter turn up from forward
-				if (forward || side)
-					yaw += (int32_t)floorf(atan2f(side, forward) * (4096.0f / 6.2831853f) + 0.5f);
-
-				return yaw & 0xFFF;
-			}
+			// Where the view faces: the keys climb (W, S) and circle the pole (A, D), so they don't steer the jump
+			int32_t GetPoleJumpYaw() { return FpsMovement::g_viewYaw & 0xFFF; }
 
 			// Buzz jumped off a pole: the jump that did it doesn't also double jump, and pressing it again can
 			void OnPoleJump()

@@ -1073,7 +1073,20 @@ namespace Toy2
 				maxFallSpeed = 2048;
 			}
 
-			if ((InputManager::g_directionInputState & DIR_CAM_FLAG2) == 0 || forceJump)
+			int32_t jumpHeld = (InputManager::g_directionInputState & DIR_CAM_FLAG2) != 0;
+
+#ifdef APPLY_FIXES
+			// "Separate double jump": in the air (past the jump's own hold) the double jump control stands in for
+			// jump, so jump pressed again does nothing and the control double jumps (and the long fall's recovery)
+			if (ModernSettings::IsSeparateDoubleJump() && ! buzzActor->collisionFlags && ! buzzActor->supportGraceTimer
+				&& buzzActor->jumpState != 1)
+			{
+				jumpHeld = ((InputManager::g_extButtons & ~InputManager::g_prevExtButtons) & INPUT_EXT_DOUBLE_JUMP) != 0
+						   || InputManager::g_wheelDoubleJumpPresses > 0;
+			}
+#endif
+
+			if (! jumpHeld || forceJump)
 			{
 				if (buzzActor->collisionFlags)
 					buzzActor->jumpState = 0;
@@ -3556,6 +3569,9 @@ namespace Toy2
 			int32_t g_floorNear;
 			int32_t g_floorNormal[3]; // that floor's normal (16384 long, y negative facing up)
 			int32_t g_fallTimer;	  // frames falling, for the long fall's yell
+			int32_t g_groundTicks;	  // frames on the ground, for a landing on a tilting platform
+			int32_t g_onTiltingPlatform; // Buzz touches one of Airport Infiltration's tilting platforms (set by the level)
+			const int32_t LANDING_TICKS = 6; // a tenth of a second on one to land
 
 			// The way a jump off a pole goes in first person: where WASD points from the view, or the view itself
 			int32_t GetPoleJumpYaw()
@@ -3758,10 +3774,26 @@ namespace Toy2
 				environment.floorNormal[1] = g_floorNormal[2] / 16384.0f;
 				environment.floorNormal[2] = -g_floorNormal[1] / 16384.0f;
 
+				// Landing. Airport Infiltration's tilting platforms swing back up under Buzz as he jumps off them and touch
+				// him for a frame or two; that isn't a landing and keeps the double jump, so on them a landing takes a
+				// moment on the ground.
+				int32_t onTiltingPlatform = g_onTiltingPlatform;
+
+				g_onTiltingPlatform = 0;
+
 				if (environment.onGround)
 				{
-					g_jumpedSinceGround = 0;
-					buzzActor->jumpState = 0;
+					g_groundTicks += frameDelta;
+
+					if (! onTiltingPlatform || g_groundTicks >= LANDING_TICKS)
+					{
+						g_jumpedSinceGround = 0;
+						buzzActor->jumpState = 0;
+					}
+				}
+				else
+				{
+					g_groundTicks = 0;
 				}
 
 				environment.canDoubleJump = g_jumpedSinceGround && g_unk53C83C >= 0 && buzzActor->inhibitMovementTimer <= 0 && g_unk53C838 >= 0;

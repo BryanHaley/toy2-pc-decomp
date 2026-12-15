@@ -99,6 +99,8 @@ namespace Toy2
 		{
 			void OnLaunched(); // a trampoline or spring launched Buzz: FPS movement gives the double jump back
 			void KickForward(); // and a slight push along the view, flat
+
+			extern int32_t g_onTiltingPlatform; // Buzz touches a tilting platform: a touch isn't a landing straight away
 		}
 #endif
 		void UpdateRespawnAnchor();

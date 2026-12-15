@@ -381,6 +381,12 @@ namespace Toy2
 
 				g_unk52FF24 = Platform::StepTiltPhysics(4, 5, g_unk52FF24, 2, -224, 224, 128);
 				Platform::CommitRotationToLink(4, 7);
+
+#ifdef APPLY_FIXES
+				// They swing up into Buzz as he jumps off: first person shouldn't take that touch for a landing
+				if (Platform::GetFlags(3) || Platform::GetFlags(4))
+					Buzz::Fps::g_onTiltingPlatform = 1;
+#endif
 			}
 
 			v0 = 0;

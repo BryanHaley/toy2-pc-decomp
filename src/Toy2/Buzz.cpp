@@ -3597,6 +3597,25 @@ namespace Toy2
 			const float UNITS = FpsMovement::UNITS;
 			const int32_t MAX_MOVE = 30000; // Buzz's collision takes 16 bit moves
 
+			// A launch's push along the view, in Half-Life units per second
+			const float LAUNCH_KICK = 100;
+
+			// Third person's air control turns a launch straight up into a leap forward (holding forward reaches the
+			// air speed in a third of a second); Half-Life's air control can't, so a launch gives a slight push along
+			// where the view faces. On Buzz's velocity, which FPS movement takes up the next frame as anything else
+			// moving him.
+			void KickForward()
+			{
+				if (! FpsMovement::IsActive())
+					return;
+
+				int32_t yaw = FpsMovement::g_viewYaw & 0xFFF;
+				float kick = LAUNCH_KICK * UNITS / 60; // world units per frame at 60 FPS
+
+				g_buzzActor.velX += (int32_t)(Numerics::g_sinCosLUT[yaw] * kick / 16384);
+				g_buzzActor.velForward += (int32_t)(Numerics::g_sinCosLUT[(yaw + 1024) & 0xFFF] * kick / 16384);
+			}
+
 			// Steeper than the slippery slope angle setting: not ground, as Half-Life's PM_CatagorizePosition takes a
 			// normal of 0.7 up (45.57 degrees)
 			int32_t IsFloorTooSteep()
@@ -3665,11 +3684,14 @@ namespace Toy2
 
 				FpsMovement::g_driving = 0;
 
-				// The conveyor belts' push recorded last frame (Levels::Method1), sized for a two-tick update: 30 a second
+				// The belts' and fans' pushes recorded last frame (Levels::Method1), sized for a two-tick update: 30 a second
 				float conveyorX = Levels::g_fpsConveyorPush[0] * 30.0f / UNITS;
 				float conveyorZ = Levels::g_fpsConveyorPush[2] * 30.0f / UNITS;
+				float windX = Levels::g_fpsWindPush[0] * 30.0f / UNITS;
+				float windZ = Levels::g_fpsWindPush[2] * 30.0f / UNITS;
 
-				Levels::g_fpsConveyorPush[0] = Levels::g_fpsConveyorPush[1] = Levels::g_fpsConveyorPush[2] = 0;
+				memset(Levels::g_fpsConveyorPush, 0, sizeof(Levels::g_fpsConveyorPush));
+				memset(Levels::g_fpsWindPush, 0, sizeof(Levels::g_fpsWindPush));
 
 				if (! FpsMovement::IsActive())
 					return 0;
@@ -3703,6 +3725,8 @@ namespace Toy2
 
 				environment.baseVelocity[0] = conveyorX;
 				environment.baseVelocity[1] = conveyorZ;
+				environment.windVelocity[0] = windX;
+				environment.windVelocity[1] = windZ;
 
 				// The gravity boots' own update: the hover height (jump raises it), the vertical speed towards it, their
 				// effects and the countdown. It clears collisionFlags, so Buzz isn't on the ground below.

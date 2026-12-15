@@ -268,7 +268,7 @@ namespace FpsMovement
 			player->velocity[2] = 0;
 		}
 
-		// A conveyor belt carries Buzz along without the speed being his own, so friction doesn't take it (Half-Life
+		// A belt or a fan carries Buzz along without the speed being his own, so friction doesn't take it (Half-Life
 		// adds basevelocity for the move and takes it out again)
 		player->velocity[0] += player->baseVelocity[0];
 		player->velocity[1] += player->baseVelocity[1];
@@ -284,7 +284,13 @@ namespace FpsMovement
 		float wishSpeed = GetFlatWish(step, wishDir);
 
 		AirAccelerate(step, wishDir, wishSpeed, Physics(ModernSettings::PHYS_AIRACCELERATE));
+
+		// A fan's push in the air, as in WalkMove
+		step->player->velocity[0] += step->player->baseVelocity[0];
+		step->player->velocity[1] += step->player->baseVelocity[1];
 		Move(step);
+		step->player->velocity[0] -= step->player->baseVelocity[0];
+		step->player->velocity[1] -= step->player->baseVelocity[1];
 	}
 
 	// PM_WaterMove. Half-Life uses accelerate (not wateraccelerate) and friction here, so these do too.
@@ -615,20 +621,22 @@ namespace FpsMovement
 			Accelerate(step, pushDir, ROCKET_BOOTS_SPEED, ROCKET_BOOTS_ACCELERATE);
 		}
 
-		// A conveyor belt's speed: carried along while on it, and kept on leaving it (jumping or walking off), as a
-		// Half-Life push. In the air the belt doesn't push.
-		if (player->onGround)
-		{
-			player->baseVelocity[0] = step->environment->baseVelocity[0];
-			player->baseVelocity[1] = step->environment->baseVelocity[1];
-		}
-		else if (player->baseVelocity[0] || player->baseVelocity[1])
+		// Conveyor belts (on the ground only) and fans (anywhere) push as Half-Life's basevelocity: Buzz is carried
+		// along without the speed being his own, and when the push stops (jumping or walking off a belt, leaving a
+		// fan's stream) it's added to his velocity, as the engine does
+		float base[2];
+
+		base[0] = step->environment->windVelocity[0] + (player->onGround ? step->environment->baseVelocity[0] : 0);
+		base[1] = step->environment->windVelocity[1] + (player->onGround ? step->environment->baseVelocity[1] : 0);
+
+		if (! base[0] && ! base[1] && (player->baseVelocity[0] || player->baseVelocity[1]))
 		{
 			player->velocity[0] += player->baseVelocity[0];
 			player->velocity[1] += player->baseVelocity[1];
-			player->baseVelocity[0] = 0;
-			player->baseVelocity[1] = 0;
 		}
+
+		player->baseVelocity[0] = base[0];
+		player->baseVelocity[1] = base[1];
 
 		CheckVelocity(player);
 

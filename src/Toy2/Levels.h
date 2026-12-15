@@ -218,9 +218,10 @@ namespace Toy2
 		// update's ticks; set while the Airport's conveyor belts push
 		extern int16_t g_pushed[3];
 		extern int32_t g_conveyorPush;
-		// The conveyor belts' push while FPS movement drives Buzz, for Buzz::Fps::Drive to turn into a Half-Life base
-		// velocity (world units per two-tick update)
+		// The conveyor belts' and the fans' pushes while FPS movement drives Buzz, for Buzz::Fps::Drive to turn into a
+		// Half-Life base velocity (world units per two-tick update)
 		extern int32_t g_fpsConveyorPush[3];
+		extern int32_t g_fpsWindPush[3];
 #endif
 		void Method3(int32_t a1, int32_t a2);
 

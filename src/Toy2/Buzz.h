@@ -98,6 +98,7 @@ namespace Toy2
 		namespace Fps
 		{
 			void OnLaunched(); // a trampoline or spring launched Buzz: FPS movement gives the double jump back
+			void KickForward(); // and a slight push along the view, flat
 		}
 #endif
 		void UpdateRespawnAnchor();

@@ -3555,6 +3555,7 @@ namespace Toy2
 			int32_t g_prevSpinTimer;
 			int32_t g_floorNear;
 			int32_t g_floorNormal[3]; // that floor's normal (16384 long, y negative facing up)
+			int32_t g_fallTimer;	  // frames falling, for the long fall's yell
 
 			// The way a jump off a pole goes in first person: where WASD points from the view, or the view itself
 			int32_t GetPoleJumpYaw()
@@ -4629,11 +4630,24 @@ namespace Toy2
 				g_unk53C814 = Nu3D::Math::CartesianToFixedAngle(Collision::g_floorSlope.x, Collision::g_floorSlope.z) & 0xFFF;
 
 #ifdef APPLY_FIXES
-			// Half-Life has no long fall stun; the slam's landing (below zero) still counts down
+			// Half-Life has no long fall stun; the slam's landing (below zero) still counts down. A long fall still
+			// yells, timed as below: falling (faster than 128 down) for more than 60 frames, once until it stops.
 			if (FpsMovement::g_driving)
 			{
 				if (g_unk53C838 > 0)
 					g_unk53C838 = 0;
+
+				if (buzzActor->gravityVel <= 128 || buzzActor->collisionFlags)
+				{
+					Fps::g_fallTimer = 0;
+				}
+				else if (Fps::g_fallTimer <= 60)
+				{
+					Fps::g_fallTimer += frameDelta;
+
+					if (Fps::g_fallTimer > 60)
+						AudioManager::PlaySoundEffect(22, &buzzActor->transform.pos);
+				}
 
 				goto LBL_CHECK_BELOW_LEVEL_LIMIT;
 			}

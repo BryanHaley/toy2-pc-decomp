@@ -258,6 +258,8 @@ set(TOY2_SOURCES
     src/Modern/ModernSettings.cpp
     src/Modern/FpsMovement.cpp
     src/Modern/Display.cpp
+    src/Modern/TextureReplacements.cpp
+    src/Modern/TextureReplacements.h
 )
 
 # Game data setup screen (not in the original game): shown when the disc's data isn't next to toy2.exe, it copies it

@@ -40,6 +40,10 @@ namespace FpsMovement
 		int32_t onEdge;		// no ground 16 units ahead (Half-Life's edgefriction)
 		int32_t waterLevel; // 0 dry, 1 feet, 2 waist, 3 eyes
 		int32_t quicksand;	// in quicksand (Toy 2's fluids past water): standing on it, sinking slowly, slowed down
+		int32_t slide;		// on a slide (Toy 2's surface 13): no friction, and gravity pulls Buzz down the floor
+		float floorNormal[3]; // the floor's unit normal, Half-Life axes (z up), for the slide's pull
+		int32_t hover;		  // the gravity boots: hoverVelocity moves Buzz up and down, Half-Life's ground movement across
+		float hoverVelocity; // units per second, up
 		int32_t canDoubleJump;
 		float risenSinceTakeoff; // units above where the last jump left the ground
 	};

@@ -59,6 +59,9 @@ namespace FpsMovement
 	const float QUICKSAND_SPEED_SCALE = 256.0f / 896.0f;
 	const float QUICKSAND_FRICTION = 1.5f;
 
+	// Slides: ground friction is scaled by this (none), and gravity's pull along the floor is added
+	const float SLIDE_FRICTION = 0;
+
 	// The rocket boots push Buzz along the view at up to his rocket boots speed, 2048 a tick (640 units a second,
 	// UpdateRocketBoots), on top of the usual movement. Half-Life's accelerate (10) gets there in a tenth of a second
 	// and holds it against ground friction.
@@ -226,6 +229,9 @@ namespace FpsMovement
 
 		if (step->environment->quicksand)
 			friction *= QUICKSAND_FRICTION;
+
+		if (step->environment->slide)
+			friction *= SLIDE_FRICTION;
 
 		// Half-Life traces 34 units down, 16 ahead: nothing there means a drop-off
 		if (step->environment->onEdge)
@@ -490,6 +496,29 @@ namespace FpsMovement
 		}
 	}
 
+	// The gravity boots: Toy 2's hover gives the vertical speed, and across Buzz walks as on the ground (the boots
+	// used his walking movement). No jumping (jump raises the hover), no gravity, no double jump.
+	void HoverMove(StepContext* step)
+	{
+		Player* player = step->player;
+		float wishDir[3];
+
+		player->onGround = 0;
+		player->oldJump = 1; // a jump held as they run out doesn't jump
+		player->wheelPending = 0;
+		player->velocity[2] = 0;
+
+		Friction(step);
+
+		float wishSpeed = GetFlatWish(step, wishDir);
+
+		Accelerate(step, wishDir, wishSpeed, Physics(ModernSettings::PHYS_ACCELERATE));
+		CheckVelocity(player);
+
+		player->velocity[2] = step->environment->hoverVelocity;
+		Move(step);
+	}
+
 	// PM_PlayerMove for MOVETYPE_WALK
 	void Step(StepContext* step)
 	{
@@ -511,6 +540,12 @@ namespace FpsMovement
 
 			if (player->duckTime < 0)
 				player->duckTime = 0;
+		}
+
+		if (step->environment->hover)
+		{
+			HoverMove(step);
+			return;
 		}
 
 		// PM_CatagorizePosition: shooting up really fast is never on the ground
@@ -555,6 +590,16 @@ namespace FpsMovement
 		{
 			player->velocity[2] = 0;
 			Friction(step);
+
+			// A frictionless slope: gravity's pull along it, flat, is gravity * up * the normal's flat part
+			if (step->environment->slide)
+			{
+				const float* normal = step->environment->floorNormal;
+				float pull = Physics(ModernSettings::PHYS_GRAVITY) * normal[2] * step->frameTime;
+
+				player->velocity[0] += pull * normal[0];
+				player->velocity[1] += pull * normal[1];
+			}
 		}
 
 		// The rocket boots' push, flat: it adds to the velocity along the view, up to their speed

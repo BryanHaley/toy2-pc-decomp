@@ -2074,6 +2074,11 @@ namespace Toy2
 				if ((InputManager::g_directionInputState & 0x4000) == 0)
 					buzz->jumpState = 2;
 
+#ifdef APPLY_FIXES
+				// Thrown off the bar: the double jump is Buzz's again in first person too
+				Fps::OnLaunched();
+#endif
+
 				AudioManager::Preset::PlayOneShotSound2(25, (Toy2::CreatureActor*)buzz);
 				result = 1;
 			}
@@ -2571,6 +2576,11 @@ namespace Toy2
 			actor->collisionFlags = 0;
 			actor->supportGraceTimer = 0;
 			actor->animState = 3;
+
+#ifdef APPLY_FIXES
+			// Off the zipline, at its end or jumping: the double jump is Buzz's again in first person too
+			Fps::OnLaunched();
+#endif
 
 			if ((InputManager::g_directionInputState & 0x4000) != 0)
 				AudioManager::Preset::PlayOneShotSound2(25, (Toy2::CreatureActor*)actor);
@@ -3658,9 +3668,10 @@ namespace Toy2
 				if (! FpsMovement::IsActive())
 					return 0;
 
-				// Toy 2's own movement for these: gravity boots, slides, the stop after a push, knockback, lava and the like.
-				// The rocket boots are Half-Life movement with a push forward.
-				if (g_gravityBootsDuration || g_unk53C818 || g_unk53C5DC > 0 || (actorFlags & 0x40) != 0)
+				// Toy 2's own movement for these: the stop after a push, knockback, lava and the like. The rocket boots are
+				// Half-Life movement with a push forward, slides (g_unk53C818) Half-Life movement without friction, and
+				// the gravity boots Toy 2's hover up and down with Half-Life movement across.
+				if (g_unk53C5DC > 0 || (actorFlags & 0x40) != 0)
 					return 0;
 
 				int32_t direction = InputManager::g_directionInputState;
@@ -3683,6 +3694,21 @@ namespace Toy2
 				FpsMovement::g_driving = 1;
 
 				FpsMovement::Environment environment;
+
+				// The gravity boots' own update: the hover height (jump raises it), the vertical speed towards it, their
+				// effects and the countdown. It clears collisionFlags, so Buzz isn't on the ground below.
+				environment.hover = g_gravityBootsDuration != 0;
+
+				if (environment.hover)
+				{
+					Camera::UpdateGravityBoots(buzzActor);
+					environment.hoverVelocity = -buzzActor->gravityVel * 60 / UNITS; // per frame at 60 FPS, to per second
+				}
+				else
+				{
+					environment.hoverVelocity = 0;
+				}
+
 				int32_t floorTooSteep = IsFloorTooSteep();
 
 				environment.onGround = buzzActor->collisionFlags && ! floorTooSteep && player->velocity[2] <= 180;
@@ -3691,6 +3717,12 @@ namespace Toy2
 
 				// Quicksand: Toy 2's fluids past water, with Buzz under the surface (UpdateBuzzMovement's flag 0x100)
 				environment.quicksand = (actorFlags & 0x100) != 0 && g_currentFluidType >= 2;
+
+				// A slide: the floor's normal (16384 long, y negative up) into Half-Life's axes
+				environment.slide = g_unk53C818 != 0;
+				environment.floorNormal[0] = g_floorNormal[0] / 16384.0f;
+				environment.floorNormal[1] = g_floorNormal[2] / 16384.0f;
+				environment.floorNormal[2] = -g_floorNormal[1] / 16384.0f;
 
 				if (environment.onGround)
 				{

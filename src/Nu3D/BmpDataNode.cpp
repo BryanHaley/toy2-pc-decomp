@@ -8,6 +8,10 @@
 #include "NGNLoader/ObjectLoad.h"
 #include <string.h>
 
+#ifdef APPLY_FIXES
+#include "Modern/TextureReplacements.h"
+#endif
+
 namespace Nu3D
 {
 	// GLOBAL: TOY2 0x00884044
@@ -518,6 +522,10 @@ namespace Nu3D
 		{
 			if ((flags & 1) != 0)
 				alphaBmp = ProcessBmpInfoFromStream(handle);
+
+#ifdef APPLY_FIXES
+			TextureReplacements::Apply(mainBmp, rawTexStr);
+#endif
 
 			uint32_t* texDataBuffer = ProcessBmpPixelData(mainBmp, alphaBmp, flags);
 

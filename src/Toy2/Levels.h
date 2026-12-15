@@ -177,7 +177,15 @@ namespace Toy2
 			uint8_t pad[14];
 		};
 
-		extern RecordData* g_recordData[96];
+#ifdef APPLY_FIXES
+		// the portal records are stored from index 65 on, one per portal, and a level with more than 31 portals (Elevator Hop
+		// has 52) wrote past the end of the table into the portal lists; the portal indices are bytes with 0xFF as the end
+		const int32_t RECORD_DATA_COUNT = 255;
+#else
+		const int32_t RECORD_DATA_COUNT = 96;
+#endif
+
+		extern RecordData* g_recordData[RECORD_DATA_COUNT];
 		extern int32_t g_hasZoneData;
 		extern ObjectList* g_objectListBase;
 		extern PortalZone g_portalEntries[20];

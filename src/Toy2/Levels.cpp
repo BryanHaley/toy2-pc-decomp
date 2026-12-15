@@ -36,7 +36,7 @@ namespace Toy2
 	namespace Levels
 	{
 		// GLOBAL: TOY2 0x00559C70
-		RecordData* g_recordData[96];
+		RecordData* g_recordData[RECORD_DATA_COUNT];
 
 		// GLOBAL: TOY2 0x0055A114
 		int32_t g_levelLoadConfig;
